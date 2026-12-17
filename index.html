@@ -3,17 +3,19 @@
 <!--
 ======================================================================
   Food & Feelings Tracker
-  Version:       v1.1
-  Last Modified: 2026-12-15
+  Version:       v1.2
+  Last Modified: 2026-12-16
   Changelog:
-    v1.1 (2026-12-15) - Feature bundle: symptom intensity (mild/mod/
-      severe), symptom timing (how long after eating), Bristol stool
-      pick, tap-to-reuse recent foods, search/filter by day + date
-      range + symptom text, trigger-ranking ("top suspect foods"),
-      doctor PDF with date range + summary, backup/restore to JSON file.
-    v1.0 (2026-12-13) - Initial build. Guided voice capture, typed
-      fallback, editable timestamp, day-grouped log, food summary,
-      Share/Print export, localStorage persistence.
+    v1.2 (2026-12-16) - Added Meds tab: add/edit medications (name,
+      dose, # pills, schedule), daily "did you take it?" checklist with
+      taken/missed logging, "still to take today" nudge, as-needed
+      dosing, medications folded into the doctor report and backup.
+      Meds are stored on-device only (never in the public source).
+    v1.1 (2026-12-15) - Intensity, timing, Bristol pick, recent-food
+      chips, search/filter (day/range/symptom), trigger ranking, doctor
+      PDF with range+summary, backup/restore to JSON file.
+    v1.0 (2026-12-13) - Initial build: guided voice capture, typed
+      fallback, editable timestamp, day-grouped log, Share/Print export.
 ======================================================================
 -->
 <head>
@@ -24,23 +26,18 @@
 <meta name="theme-color" content="#4a8c7a">
 <title>Food &amp; Feelings Tracker</title>
 <style>
-  :root {
-    --bg:#f5f3ef; --card:#fff; --ink:#2a2622; --ink-soft:#6b6359; --line:#e7e2da;
-    --accent:#4a8c7a; --accent-dark:#3a7363; --accent-soft:#e5f0ec;
-    --warn:#c6553f;
-    --food:#c98a3a; --food-soft:#f6ecda;
-    --feel:#7a6aad; --feel-soft:#ece8f6;
-    --mild:#5ba894; --mod:#d9a155; --severe:#c6553f;
-    --shadow:0 1px 3px rgba(0,0,0,.06),0 6px 20px rgba(0,0,0,.04);
-    --radius:16px;
+  :root{
+    --bg:#f5f3ef;--card:#fff;--ink:#2a2622;--ink-soft:#6b6359;--line:#e7e2da;
+    --accent:#4a8c7a;--accent-dark:#3a7363;--accent-soft:#e5f0ec;--warn:#c6553f;
+    --food:#c98a3a;--food-soft:#f6ecda;--feel:#7a6aad;--feel-soft:#ece8f6;
+    --mild:#5ba894;--mod:#d9a155;--severe:#c6553f;
+    --shadow:0 1px 3px rgba(0,0,0,.06),0 6px 20px rgba(0,0,0,.04);--radius:16px;
   }
   @media (prefers-color-scheme: dark){
-    :root{
-      --bg:#1a1816; --card:#262320; --ink:#f0ece6; --ink-soft:#a89f93; --line:#38332e;
-      --accent:#5ba894; --accent-dark:#4a8c7a; --accent-soft:#223029;
-      --food:#d9a155; --food-soft:#332a1c; --feel:#9a8acf; --feel-soft:#2a2638;
-      --shadow:0 1px 3px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);
-    }
+    :root{--bg:#1a1816;--card:#262320;--ink:#f0ece6;--ink-soft:#a89f93;--line:#38332e;
+      --accent:#5ba894;--accent-dark:#4a8c7a;--accent-soft:#223029;
+      --food:#d9a155;--food-soft:#332a1c;--feel:#9a8acf;--feel-soft:#2a2638;
+      --shadow:0 1px 3px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);}
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
@@ -50,69 +47,52 @@
   header{text-align:center;padding:6px 0 14px;}
   header h1{font-size:22px;margin:0;letter-spacing:-.02em;}
   header p{margin:3px 0 0;color:var(--ink-soft);font-size:14px;}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
-    box-shadow:var(--shadow);padding:16px;margin-bottom:14px;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:14px;}
 
   .prompt-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);margin-bottom:5px;}
   .big-prompt{font-size:19px;font-weight:600;margin:2px 0 12px;letter-spacing:-.01em;}
-
   .field{margin-bottom:12px;}
   .field-head{display:flex;align-items:center;gap:8px;margin-bottom:5px;}
-  .dot{width:10px;height:10px;border-radius:50%;flex:none;}
-  .dot.food{background:var(--food);} .dot.feel{background:var(--feel);}
+  .dot{width:10px;height:10px;border-radius:50%;flex:none;} .dot.food{background:var(--food);} .dot.feel{background:var(--feel);}
   .field-head label{font-size:13px;font-weight:600;color:var(--ink-soft);}
-  textarea,input[type="text"]{width:100%;font-family:inherit;font-size:17px;line-height:1.4;
-    padding:11px 13px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);}
+  textarea,input[type="text"],input[type="number"]{width:100%;font-family:inherit;font-size:17px;line-height:1.4;padding:11px 13px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);}
   textarea{min-height:52px;resize:vertical;}
   textarea:focus,input:focus{outline:none;border-color:var(--accent);}
-
   .chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:4px;}
-  .chip{font-size:14px;font-weight:600;padding:7px 12px;border-radius:999px;border:1.5px solid var(--line);
-    background:var(--card);color:var(--ink);cursor:pointer;}
+  .chip{font-size:14px;font-weight:600;padding:7px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;}
   .chip.sel{background:var(--accent);color:#fff;border-color:var(--accent);}
   .chip.recent{background:var(--food-soft);color:var(--food);border-color:transparent;}
   .chip.mild.sel{background:var(--mild);border-color:var(--mild);}
   .chip.mod.sel{background:var(--mod);border-color:var(--mod);}
   .chip.severe.sel{background:var(--severe);border-color:var(--severe);}
-
   .sub-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);margin:14px 0 6px;}
-
   .disclosure{margin-top:6px;}
   .disclosure summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--accent-dark);list-style:none;padding:6px 0;}
   .disclosure summary::-webkit-details-marker{display:none;}
-  .disclosure summary::before{content:"＋ ";}
-  .disclosure[open] summary::before{content:"－ ";}
+  .disclosure summary::before{content:"＋ ";} .disclosure[open] summary::before{content:"－ ";}
   .bristol-opt{display:flex;gap:9px;align-items:flex-start;padding:8px 10px;border-radius:10px;border:1.5px solid var(--line);margin-bottom:6px;cursor:pointer;}
   .bristol-opt.sel{border-color:var(--accent);background:var(--accent-soft);}
   .bristol-num{font-weight:800;color:var(--accent-dark);flex:none;width:18px;text-align:center;}
   .bristol-txt{font-size:14px;}
-
-  button{font-family:inherit;font-size:16px;font-weight:600;border:none;border-radius:12px;padding:13px 16px;
-    cursor:pointer;transition:transform .08s,opacity .15s;color:#fff;background:var(--accent);}
+  button{font-family:inherit;font-size:16px;font-weight:600;border:none;border-radius:12px;padding:13px 16px;cursor:pointer;transition:transform .08s,opacity .15s;color:#fff;background:var(--accent);}
   button:active{transform:scale(.98);}
   button.secondary{background:var(--accent-soft);color:var(--accent-dark);}
   button.ghost{background:transparent;color:var(--ink-soft);border:1.5px solid var(--line);}
   button:disabled{opacity:.45;}
   .row{display:flex;gap:10px;} .row>*{flex:1;}
-
   .mic-big{width:100%;padding:17px;font-size:18px;margin-top:2px;display:flex;align-items:center;justify-content:center;gap:10px;}
   .mic-big.listening{background:var(--warn);animation:pulse 1.3s infinite;}
   @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(198,85,63,.4);}50%{box-shadow:0 0 0 12px rgba(198,85,63,0);}}
   .interim{text-align:center;font-size:15px;color:var(--ink-soft);font-style:italic;min-height:20px;margin-top:6px;}
   .listening-note{text-align:center;font-size:14px;color:var(--warn);margin-top:8px;font-weight:600;min-height:18px;}
-
   .time-row{display:flex;align-items:center;gap:10px;margin:14px 0;}
   .time-row label{font-size:13px;color:var(--ink-soft);font-weight:600;white-space:nowrap;}
-  input[type="datetime-local"],input[type="date"]{font-family:inherit;font-size:15px;padding:9px 11px;
-    border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);}
+  input[type="datetime-local"],input[type="date"]{font-family:inherit;font-size:15px;padding:9px 11px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);}
   .time-row input{flex:1;}
-
-  .tabs{display:flex;gap:8px;margin-bottom:14px;}
-  .tabs button{flex:1;background:var(--card);color:var(--ink-soft);border:1px solid var(--line);
-    box-shadow:var(--shadow);font-size:15px;padding:11px 6px;}
+  .tabs{display:flex;gap:6px;margin-bottom:14px;}
+  .tabs button{flex:1;background:var(--card);color:var(--ink-soft);border:1px solid var(--line);box-shadow:var(--shadow);font-size:14px;padding:11px 4px;}
   .tabs button.active{background:var(--accent);color:#fff;border-color:var(--accent);}
 
-  /* filter bar */
   .filter{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:12px;margin-bottom:14px;}
   .filter .f-row{display:flex;gap:8px;margin-bottom:8px;}
   .filter input[type="text"]{font-size:15px;padding:9px 11px;}
@@ -132,13 +112,11 @@
   .pill.mild{background:var(--mild);} .pill.mod{background:var(--mod);} .pill.severe{background:var(--severe);}
   .entry-line{display:flex;gap:9px;margin-bottom:5px;align-items:flex-start;}
   .tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:3px 8px;border-radius:6px;flex:none;margin-top:2px;}
-  .tag.food{background:var(--food-soft);color:var(--food);}
-  .tag.feel{background:var(--feel-soft);color:var(--feel);}
+  .tag.food{background:var(--food-soft);color:var(--food);} .tag.feel{background:var(--feel-soft);color:var(--feel);}
   .entry-text{font-size:16px;flex:1;}
   .entry-meta{font-size:13px;color:var(--ink-soft);margin:4px 0 0 2px;}
   .entry-actions{margin-top:8px;display:flex;gap:14px;}
-  .entry-actions button{background:none;color:var(--ink-soft);padding:4px 0;font-size:14px;}
-  .entry-actions button.del{color:var(--warn);}
+  .entry-actions button{background:none;color:var(--ink-soft);padding:4px 0;font-size:14px;} .entry-actions button.del{color:var(--warn);}
 
   .summary-item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;box-shadow:var(--shadow);}
   .summary-food{font-size:17px;font-weight:700;color:var(--food);margin-bottom:4px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
@@ -149,6 +127,28 @@
   .summary-feel::before{content:"";position:absolute;left:0;top:10px;width:6px;height:6px;border-radius:50%;background:var(--feel);}
   .summary-feel .when{color:var(--ink-soft);font-size:12px;}
 
+  /* meds */
+  .med-due{border-radius:12px;padding:12px 14px;font-size:15px;font-weight:600;margin-bottom:14px;}
+  .med-due.pending{background:var(--food-soft);color:var(--food);}
+  .med-due.clear{background:var(--accent-soft);color:var(--accent-dark);}
+  .med-row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin-bottom:8px;box-shadow:var(--shadow);cursor:pointer;}
+  .med-row.taken{opacity:.62;}
+  .med-box{width:26px;height:26px;border-radius:50%;border:2px solid var(--accent);flex:none;display:flex;align-items:center;justify-content:center;font-size:15px;color:#fff;font-weight:800;}
+  .med-row.taken .med-box{background:var(--accent);}
+  .med-name{font-size:16px;font-weight:600;}
+  .med-row.taken .med-name{text-decoration:line-through;}
+  .med-sub{font-size:13px;color:var(--ink-soft);}
+  .med-when{margin-left:auto;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--ink-soft);flex:none;}
+  .prn-row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:12px 13px;margin-bottom:8px;box-shadow:var(--shadow);}
+  .prn-row .prn-btn{margin-left:auto;background:var(--accent-soft);color:var(--accent-dark);font-size:13px;padding:9px 14px;border-radius:999px;}
+  .med-manage{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin-bottom:8px;box-shadow:var(--shadow);}
+  .mm-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;}
+  .mm-name{font-weight:700;font-size:16px;}
+  .mm-sub{font-size:13px;color:var(--ink-soft);margin-top:2px;}
+  .mm-actions{display:flex;gap:12px;flex:none;}
+  .mm-actions button{background:none;color:var(--ink-soft);font-size:14px;padding:2px 0;}
+  .mm-actions .del{color:var(--warn);}
+
   .empty{text-align:center;color:var(--ink-soft);padding:36px 20px;font-size:15px;}
   .empty .big{font-size:38px;margin-bottom:8px;}
   .banner{background:var(--accent-soft);color:var(--accent-dark);border-radius:12px;padding:11px 13px;font-size:14px;margin-bottom:14px;line-height:1.4;}
@@ -157,15 +157,12 @@
   .hidden{display:none!important;}
 
   @media print{
-    body{background:#fff;color:#000;font-size:12pt;}
-    .wrap{max-width:none;padding:0;} .noprint{display:none!important;}
+    body{background:#fff;color:#000;font-size:12pt;} .wrap{max-width:none;padding:0;} .noprint{display:none!important;}
     #printArea{display:block!important;}
     .p-day{margin-bottom:12px;page-break-inside:avoid;}
     .p-day h3{border-bottom:1px solid #000;padding-bottom:3px;margin:0 0 6px;font-size:13pt;}
-    .p-entry{margin:0 0 8px;padding-left:4px;}
-    .p-time{font-weight:bold;font-size:11pt;}
-    .p-line{font-size:11pt;margin-left:8px;}
-    .p-lab{font-weight:bold;}
+    .p-entry{margin:0 0 8px;padding-left:4px;} .p-time{font-weight:bold;font-size:11pt;}
+    .p-line{font-size:11pt;margin-left:8px;} .p-lab{font-weight:bold;}
     .p-sum{border:1px solid #000;padding:8px;margin:10px 0;}
   }
   #printArea{display:none;}
@@ -182,11 +179,9 @@
   <div class="card" id="addCard">
     <div class="prompt-label" id="stepLabel">Tap to log</div>
     <div class="big-prompt" id="stepPrompt">What did you eat or drink?</div>
-
     <button class="mic-big" id="micBtn"><span id="micIcon">🎤</span><span id="micText">Start talking</span></button>
     <div class="interim" id="interim"></div>
     <div class="listening-note" id="listenNote"></div>
-
     <div style="margin-top:14px;">
       <div class="field">
         <div class="field-head"><span class="dot food"></span><label>What you ate / drank</label></div>
@@ -198,14 +193,12 @@
         <textarea id="feelInput" placeholder="e.g. bloated and tired"></textarea>
       </div>
     </div>
-
     <div class="sub-label">How strong is it?</div>
     <div class="chips" id="intensityChips">
-      <div class="chip mild"   data-v="mild">Mild</div>
-      <div class="chip mod"    data-v="moderate">Moderate</div>
+      <div class="chip mild" data-v="mild">Mild</div>
+      <div class="chip mod" data-v="moderate">Moderate</div>
       <div class="chip severe" data-v="severe">Severe</div>
     </div>
-
     <div class="sub-label">How long after eating?</div>
     <div class="chips" id="timingChips">
       <div class="chip" data-v="Right away">Right away</div>
@@ -213,7 +206,6 @@
       <div class="chip" data-v="A few hours">A few hours</div>
       <div class="chip" data-v="Next day">Next day</div>
     </div>
-
     <details class="disclosure" id="bristolBox">
       <summary>Add a bowel movement (Bristol scale)</summary>
       <div style="margin-top:8px;" id="bristolList">
@@ -226,35 +218,23 @@
         <div class="bristol-opt" data-v="7"><span class="bristol-num">7</span><span class="bristol-txt">Watery, no solid pieces (diarrhea)</span></div>
       </div>
     </details>
-
-    <div class="time-row">
-      <label>When:</label>
-      <input type="datetime-local" id="timeInput">
-    </div>
-
-    <div class="row">
-      <button class="ghost" id="clearBtn">Clear</button>
-      <button id="saveBtn">Save entry</button>
-    </div>
+    <div class="time-row"><label>When:</label><input type="datetime-local" id="timeInput"></div>
+    <div class="row"><button class="ghost" id="clearBtn">Clear</button><button id="saveBtn">Save entry</button></div>
   </div>
 
   <!-- TABS -->
   <div class="tabs">
     <button id="tabLog" class="active" onclick="showTab('log')">Log</button>
     <button id="tabSummary" onclick="showTab('summary')">Patterns</button>
+    <button id="tabMeds" onclick="showTab('meds')">Meds</button>
     <button id="tabShare" onclick="showTab('share')">Share</button>
   </div>
 
-  <!-- LOG VIEW -->
+  <!-- LOG -->
   <div id="view-log">
     <div class="filter">
-      <div class="f-row">
-        <input type="text" id="qText" placeholder="Search food or symptom (e.g. bloated)">
-      </div>
-      <div class="f-dates">
-        <span>From</span><input type="date" id="qFrom">
-        <span>to</span><input type="date" id="qTo">
-      </div>
+      <div class="f-row"><input type="text" id="qText" placeholder="Search food or symptom (e.g. bloated)"></div>
+      <div class="f-dates"><span>From</span><input type="date" id="qFrom"><span>to</span><input type="date" id="qTo"></div>
       <div class="f-quick" id="quickRanges">
         <div class="chip" data-days="1">Today</div>
         <div class="chip" data-days="7">Last 7 days</div>
@@ -268,43 +248,56 @@
     <div id="logList"></div>
   </div>
 
-  <!-- SUMMARY VIEW -->
+  <!-- PATTERNS -->
   <div id="view-summary" class="hidden">
     <div class="banner">Foods ranked by how often a symptom followed. This shows <b>associations, not proof</b> — bring it to the doctor as a starting point.</div>
     <div id="summaryList"></div>
   </div>
 
-  <!-- SHARE VIEW -->
+  <!-- MEDS -->
+  <div id="view-meds" class="hidden">
+    <div id="medsDue"></div>
+    <div id="medsToday"></div>
+    <div class="sub-label" style="margin-top:20px;">Her medications</div>
+    <div id="medsManage"></div>
+    <div class="card" style="margin-top:4px;">
+      <div class="prompt-label" id="medFormTitle">Add a medication</div>
+      <div class="field" style="margin-top:8px;"><input type="text" id="medName" placeholder="Name (e.g. Metformin)"></div>
+      <div class="row" style="margin-bottom:12px;">
+        <input type="text" id="medDose" placeholder="Dose (e.g. 500mg)">
+        <input type="number" id="medPills" placeholder="# pills" min="1" step="1">
+      </div>
+      <div class="prompt-label">When to take it</div>
+      <div class="chips" id="medTimes" style="margin-bottom:12px;">
+        <div class="chip" data-v="Morning">Morning</div>
+        <div class="chip" data-v="Noon">Noon</div>
+        <div class="chip" data-v="Evening">Evening</div>
+        <div class="chip" data-v="Bedtime">Bedtime</div>
+        <div class="chip" data-v="As needed">As needed</div>
+      </div>
+      <div class="row"><button class="ghost" id="medCancelBtn">Clear</button><button id="medSaveBtn">Add medication</button></div>
+    </div>
+    <p class="note">For buzzing alarms, also set them in your iPhone Clock or Reminders app — this screen tracks what she actually took. Not medical advice.</p>
+  </div>
+
+  <!-- SHARE -->
   <div id="view-share" class="hidden">
     <div class="banner warn">Entries are saved only on this phone. Back up to a file regularly so nothing is lost if Safari is cleared or you switch phones.</div>
-
     <div class="card">
       <div class="prompt-label">Doctor report</div>
-      <div class="field" style="margin-top:6px;">
-        <textarea id="nameInput" placeholder="Name to put on the report" style="min-height:42px;"></textarea>
-      </div>
-      <div class="f-dates" style="margin-bottom:12px;">
-        <span style="font-size:13px;color:var(--ink-soft);">Range:</span>
-        <input type="date" id="repFrom"><span style="font-size:13px;color:var(--ink-soft);">to</span><input type="date" id="repTo">
-      </div>
+      <div class="field" style="margin-top:6px;"><textarea id="nameInput" placeholder="Name to put on the report" style="min-height:42px;"></textarea></div>
+      <div class="f-dates" style="margin-bottom:12px;"><span style="font-size:13px;color:var(--ink-soft);">Range:</span><input type="date" id="repFrom"><span style="font-size:13px;color:var(--ink-soft);">to</span><input type="date" id="repTo"></div>
       <div class="row" style="margin-bottom:10px;"><button id="shareBtn">Share / Export text</button></div>
       <div class="row"><button class="secondary" id="printBtn">Print / Save as PDF</button></div>
-      <p class="note">Leave the dates blank for everything. "Share" opens the phone share sheet (email/text/save). "Print" makes a clean page you can save as PDF.</p>
+      <p class="note">Leave the dates blank for everything. "Share" opens the phone share sheet. "Print" makes a clean page you can save as PDF.</p>
     </div>
-
     <div class="card">
       <div class="prompt-label">Backup &amp; restore</div>
-      <div class="row" style="margin:10px 0;">
-        <button class="secondary" id="backupBtn">Back up to file</button>
-        <button class="secondary" id="restoreBtn">Restore from file</button>
-      </div>
+      <div class="row" style="margin:10px 0;"><button class="secondary" id="backupBtn">Back up to file</button><button class="secondary" id="restoreBtn">Restore from file</button></div>
       <input type="file" id="restoreInput" accept="application/json,.json" class="hidden">
-      <p class="note">Backup saves all entries as a file. Restore loads them back (adds any it doesn't already have).</p>
+      <p class="note">Backup saves all entries and meds as a file. Restore loads them back (adds any it doesn't already have).</p>
     </div>
-
-    <div class="card">
-      <div class="row"><button class="ghost" id="wipeBtn" style="color:var(--warn);border-color:var(--warn);">Delete all entries</button></div>
-    </div>
+    <div class="card"><div class="row"><button class="ghost" id="wipeBtn" style="color:var(--warn);border-color:var(--warn);">Delete all data</button></div></div>
   </div>
 </div>
 
@@ -313,64 +306,53 @@
 <script>
 (function(){
   "use strict";
-  var STORE_KEY="foodFeelingsLog_v1", NAME_KEY="foodFeelingsName_v1";
-  var entries=[], reportName="";
+  var STORE_KEY="foodFeelingsLog_v1",NAME_KEY="foodFeelingsName_v1",
+      MEDS_KEY="foodFeelingsMeds_v1",MEDLOG_KEY="foodFeelingsMedLog_v1";
+  var entries=[],reportName="",meds=[],medLog={};
   var pick={intensity:"",timing:"",bristol:""};
   var filter={text:"",from:"",to:""};
+  var medTimesSel=[];
+  var TIME_ORDER=["Morning","Noon","Evening","Bedtime","As needed"];
 
   function $(id){return document.getElementById(id);}
   function esc(s){var d=document.createElement("div");d.textContent=s==null?"":s;return d.innerHTML;}
+  function uid(p){return (p||"e")+Date.now()+Math.random().toString(36).slice(2,6);}
 
-  // ---- storage ----
   function load(){
-    try{
-      var raw=localStorage.getItem(STORE_KEY);
-      entries=raw?JSON.parse(raw):[];
-      if(!Array.isArray(entries))entries=[];
-      reportName=localStorage.getItem(NAME_KEY)||"";
-    }catch(e){entries=[];reportName="";}
+    try{var r=localStorage.getItem(STORE_KEY);entries=r?JSON.parse(r):[];if(!Array.isArray(entries))entries=[];}catch(e){entries=[];}
+    try{reportName=localStorage.getItem(NAME_KEY)||"";}catch(e){reportName="";}
+    try{var m=localStorage.getItem(MEDS_KEY);meds=m?JSON.parse(m):[];if(!Array.isArray(meds))meds=[];}catch(e){meds=[];}
+    try{var l=localStorage.getItem(MEDLOG_KEY);medLog=l?JSON.parse(l):{};if(typeof medLog!=="object"||!medLog)medLog={};}catch(e){medLog={};}
   }
   function save(){
     try{
       localStorage.setItem(STORE_KEY,JSON.stringify(entries));
       localStorage.setItem(NAME_KEY,reportName);
-    }catch(e){
-      alert("Couldn't save on this phone (storage may be full or blocked). Back up to a file to keep your data safe.");
-    }
+      localStorage.setItem(MEDS_KEY,JSON.stringify(meds));
+      localStorage.setItem(MEDLOG_KEY,JSON.stringify(medLog));
+    }catch(e){alert("Couldn't save on this phone (storage may be full or blocked). Back up to a file to keep your data safe.");}
   }
 
-  // ---- date helpers ----
   function nowLocalInput(){var d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);}
   function tsToDateInput(ts){var d=new Date(ts);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);}
+  function todayInput(){var d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);}
   function fmtDay(ts){return new Date(ts).toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric",year:"numeric"});}
   function fmtTime(ts){return new Date(ts).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"});}
-  function dayStart(dstr){var p=dstr.split("-");return new Date(+p[0],+p[1]-1,+p[2],0,0,0,0).getTime();}
-  function dayEnd(dstr){var p=dstr.split("-");return new Date(+p[0],+p[1]-1,+p[2],23,59,59,999).getTime();}
-  function todayInput(){var d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);}
+  function dayStart(d){var p=d.split("-");return new Date(+p[0],+p[1]-1,+p[2],0,0,0,0).getTime();}
+  function dayEnd(d){var p=d.split("-");return new Date(+p[0],+p[1]-1,+p[2],23,59,59,999).getTime();}
 
   // ---- speech ----
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  var recog=null, listening=false, targetField=null, guidedStep=0;
+  var recog=null,listening=false,targetField=null,guidedStep=0;
   if(!SR){$("micBtn").disabled=true;$("micText").textContent="Voice not supported — type below";$("stepPrompt").textContent="Type what you ate and how you feel";}
-  function speak(t){try{if(!window.speechSynthesis)return;window.speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(t);window.speechSynthesis.speak(u);}catch(e){}}
-
+  function speak(t){try{if(!window.speechSynthesis)return;window.speechSynthesis.cancel();window.speechSynthesis.speak(new SpeechSynthesisUtterance(t));}catch(e){}}
   function startListening(field){
-    if(!SR||listening)return;
-    targetField=field;
+    if(!SR||listening)return;targetField=field;
     try{recog=new SR();}catch(e){return;}
     recog.lang="en-US";recog.interimResults=true;recog.continuous=false;recog.maxAlternatives=1;
     recog.onstart=function(){listening=true;$("micBtn").classList.add("listening");$("micIcon").textContent="⏹";$("micText").textContent="Listening… tap to stop";$("listenNote").textContent="Speak now";};
-    recog.onresult=function(ev){
-      var interim="",fin="";
-      for(var i=ev.resultIndex;i<ev.results.length;i++){var t=ev.results[i][0].transcript;if(ev.results[i].isFinal)fin+=t;else interim+=t;}
-      $("interim").textContent=interim;
-      if(fin){var b=$(targetField);b.value=(b.value?b.value+" ":"")+fin.trim();}
-    };
-    recog.onerror=function(ev){
-      $("listenNote").textContent="";
-      if(ev.error==="not-allowed"||ev.error==="service-not-allowed"){$("interim").textContent="";alert("Microphone is blocked. Allow mic access for this page in Safari, or just type instead.");}
-      else if(ev.error==="no-speech"){$("listenNote").textContent="Didn't catch that — tap to try again";}
-    };
+    recog.onresult=function(ev){var itm="",fin="";for(var i=ev.resultIndex;i<ev.results.length;i++){var t=ev.results[i][0].transcript;if(ev.results[i].isFinal)fin+=t;else itm+=t;}$("interim").textContent=itm;if(fin){var b=$(targetField);b.value=(b.value?b.value+" ":"")+fin.trim();}};
+    recog.onerror=function(ev){$("listenNote").textContent="";if(ev.error==="not-allowed"||ev.error==="service-not-allowed"){$("interim").textContent="";alert("Microphone is blocked. Allow mic access for this page in Safari, or just type instead.");}else if(ev.error==="no-speech"){$("listenNote").textContent="Didn't catch that — tap to try again";}};
     recog.onend=function(){listening=false;$("micBtn").classList.remove("listening");$("micIcon").textContent="🎤";$("interim").textContent="";advanceGuided();};
     try{recog.start();}catch(e){listening=false;}
   }
@@ -387,214 +369,209 @@
     else{resetAdd();guidedStep=1;$("stepLabel").textContent="Step 1 of 2";$("stepPrompt").textContent="What did you eat or drink?";speak("What did you eat or drink?");startListening("foodInput");}
   });
 
-  // ---- pickers (intensity / timing / bristol) ----
-  function wireChips(containerId,key){
-    var c=$(containerId);
-    c.querySelectorAll(".chip").forEach(function(el){
-      el.addEventListener("click",function(){
-        var v=el.getAttribute("data-v");
-        if(pick[key]===v){pick[key]="";el.classList.remove("sel");}
-        else{pick[key]=v;c.querySelectorAll(".chip").forEach(function(x){x.classList.remove("sel");});el.classList.add("sel");}
-      });
-    });
-  }
-  wireChips("intensityChips","intensity");
-  wireChips("timingChips","timing");
-  $("bristolList").querySelectorAll(".bristol-opt").forEach(function(el){
-    el.addEventListener("click",function(){
+  // ---- pickers ----
+  function wireChips(cid,key){
+    var c=$(cid);c.querySelectorAll(".chip").forEach(function(el){el.addEventListener("click",function(){
       var v=el.getAttribute("data-v");
-      if(pick.bristol===v){pick.bristol="";el.classList.remove("sel");}
-      else{pick.bristol=v;$("bristolList").querySelectorAll(".bristol-opt").forEach(function(x){x.classList.remove("sel");});el.classList.add("sel");}
-    });
-  });
-  function clearPickUI(){
-    pick={intensity:"",timing:"",bristol:""};
-    document.querySelectorAll("#intensityChips .chip,#timingChips .chip").forEach(function(x){x.classList.remove("sel");});
-    $("bristolList").querySelectorAll(".bristol-opt").forEach(function(x){x.classList.remove("sel");});
-    $("bristolBox").removeAttribute("open");
+      if(pick[key]===v){pick[key]="";el.classList.remove("sel");}
+      else{pick[key]=v;c.querySelectorAll(".chip").forEach(function(x){x.classList.remove("sel");});el.classList.add("sel");}
+    });});
   }
-  function setPickUI(e){
-    clearPickUI();
+  wireChips("intensityChips","intensity");wireChips("timingChips","timing");
+  $("bristolList").querySelectorAll(".bristol-opt").forEach(function(el){el.addEventListener("click",function(){
+    var v=el.getAttribute("data-v");
+    if(pick.bristol===v){pick.bristol="";el.classList.remove("sel");}
+    else{pick.bristol=v;$("bristolList").querySelectorAll(".bristol-opt").forEach(function(x){x.classList.remove("sel");});el.classList.add("sel");}
+  });});
+  function clearPickUI(){pick={intensity:"",timing:"",bristol:""};document.querySelectorAll("#intensityChips .chip,#timingChips .chip").forEach(function(x){x.classList.remove("sel");});$("bristolList").querySelectorAll(".bristol-opt").forEach(function(x){x.classList.remove("sel");});$("bristolBox").removeAttribute("open");}
+  function setPickUI(e){clearPickUI();
     if(e.intensity){var ic=document.querySelector('#intensityChips .chip[data-v="'+e.intensity+'"]');if(ic)ic.classList.add("sel");pick.intensity=e.intensity;}
     if(e.timing){var tc=document.querySelector('#timingChips .chip[data-v="'+e.timing+'"]');if(tc)tc.classList.add("sel");pick.timing=e.timing;}
     if(e.bristol){var bc=document.querySelector('.bristol-opt[data-v="'+e.bristol+'"]');if(bc){bc.classList.add("sel");$("bristolBox").setAttribute("open","");}pick.bristol=e.bristol;}
   }
 
-  // ---- recent foods ----
   function renderRecentFoods(){
     var seen={},out=[],data=sorted();
-    for(var i=0;i<data.length && out.length<8;i++){
-      var f=(data[i].food||"").trim();if(!f)continue;
-      var k=f.toLowerCase();if(seen[k])continue;seen[k]=1;out.push(f);
-    }
+    for(var i=0;i<data.length&&out.length<8;i++){var f=(data[i].food||"").trim();if(!f)continue;var k=f.toLowerCase();if(seen[k])continue;seen[k]=1;out.push(f);}
     var c=$("recentFoods");c.innerHTML="";
-    out.forEach(function(f){
-      var el=document.createElement("div");el.className="chip recent";el.textContent=f;
-      el.addEventListener("click",function(){var b=$("foodInput");b.value=f;});
-      c.appendChild(el);
-    });
+    out.forEach(function(f){var el=document.createElement("div");el.className="chip recent";el.textContent=f;el.addEventListener("click",function(){$("foodInput").value=f;});c.appendChild(el);});
   }
 
-  // ---- add / save ----
+  // ---- add / save entry ----
   function resetAdd(){
     $("foodInput").value="";$("feelInput").value="";$("timeInput").value=nowLocalInput();
     $("interim").textContent="";$("listenNote").textContent="";
     $("stepLabel").textContent="Tap to log";$("stepPrompt").textContent="What did you eat or drink?";$("micText").textContent="Start talking";
-    guidedStep=0;clearPickUI();
-    delete $("saveBtn").dataset.editId;$("saveBtn").textContent="Save entry";
+    guidedStep=0;clearPickUI();delete $("saveBtn").dataset.editId;$("saveBtn").textContent="Save entry";
   }
   $("clearBtn").addEventListener("click",resetAdd);
-
   $("saveBtn").addEventListener("click",function(){
-    var food=$("foodInput").value.trim(), feel=$("feelInput").value.trim();
+    var food=$("foodInput").value.trim(),feel=$("feelInput").value.trim();
     if(!food&&!feel&&!pick.bristol){alert("Add what you ate, how you feel, or a bowel movement first.");return;}
-    var tv=$("timeInput").value, ts=tv?new Date(tv).getTime():Date.now();if(isNaN(ts))ts=Date.now();
+    var tv=$("timeInput").value,ts=tv?new Date(tv).getTime():Date.now();if(isNaN(ts))ts=Date.now();
     var editId=$("saveBtn").dataset.editId;
-    if(editId){
-      for(var i=0;i<entries.length;i++){if(entries[i].id===editId){
-        entries[i].food=food;entries[i].feel=feel;entries[i].ts=ts;
-        entries[i].intensity=pick.intensity;entries[i].timing=pick.timing;entries[i].bristol=pick.bristol;break;}}
-    }else{
-      entries.push({id:"e"+Date.now()+Math.random().toString(36).slice(2,6),ts:ts,food:food,feel:feel,
-        intensity:pick.intensity,timing:pick.timing,bristol:pick.bristol});
-    }
-    save();resetAdd();renderAll();showTab("log");
-    try{window.scrollTo({top:0,behavior:"smooth"});}catch(e){}
+    if(editId){for(var i=0;i<entries.length;i++){if(entries[i].id===editId){entries[i].food=food;entries[i].feel=feel;entries[i].ts=ts;entries[i].intensity=pick.intensity;entries[i].timing=pick.timing;entries[i].bristol=pick.bristol;break;}}}
+    else{entries.push({id:uid("e"),ts:ts,food:food,feel:feel,intensity:pick.intensity,timing:pick.timing,bristol:pick.bristol});}
+    save();resetAdd();renderAll();showTab("log");try{window.scrollTo({top:0,behavior:"smooth"});}catch(e){}
   });
 
   // ---- filtering ----
   function sorted(){return entries.slice().sort(function(a,b){return b.ts-a.ts;});}
-  function applyFilter(list){
-    return list.filter(function(e){
-      if(filter.from && e.ts<dayStart(filter.from))return false;
-      if(filter.to && e.ts>dayEnd(filter.to))return false;
-      if(filter.text){
-        var q=filter.text.toLowerCase();
-        var hay=((e.food||"")+" "+(e.feel||"")+" "+(e.intensity||"")+" "+(e.timing||"")).toLowerCase();
-        if(hay.indexOf(q)===-1)return false;
-      }
-      return true;
-    });
-  }
+  function applyFilter(list){return list.filter(function(e){
+    if(filter.from&&e.ts<dayStart(filter.from))return false;
+    if(filter.to&&e.ts>dayEnd(filter.to))return false;
+    if(filter.text){var q=filter.text.toLowerCase();var h=((e.food||"")+" "+(e.feel||"")+" "+(e.intensity||"")+" "+(e.timing||"")).toLowerCase();if(h.indexOf(q)===-1)return false;}
+    return true;});}
   function readFilterInputs(){filter.text=$("qText").value.trim();filter.from=$("qFrom").value;filter.to=$("qTo").value;renderLog();}
-  $("qText").addEventListener("input",readFilterInputs);
-  $("qFrom").addEventListener("change",readFilterInputs);
-  $("qTo").addEventListener("change",readFilterInputs);
-  $("quickRanges").querySelectorAll(".chip").forEach(function(el){
-    el.addEventListener("click",function(){
-      var days=+el.getAttribute("data-days");
-      if(days===0){filter={text:"",from:"",to:""};$("qText").value="";$("qFrom").value="";$("qTo").value="";}
-      else{
-        var to=new Date(),from=new Date();from.setDate(from.getDate()-(days-1));
-        function di(d){d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);}
-        $("qFrom").value=di(from);$("qTo").value=di(to);filter.from=$("qFrom").value;filter.to=$("qTo").value;
-      }
-      renderLog();
-    });
-  });
-
+  $("qText").addEventListener("input",readFilterInputs);$("qFrom").addEventListener("change",readFilterInputs);$("qTo").addEventListener("change",readFilterInputs);
+  $("quickRanges").querySelectorAll(".chip").forEach(function(el){el.addEventListener("click",function(){
+    var days=+el.getAttribute("data-days");
+    if(days===0){filter={text:"",from:"",to:""};$("qText").value="";$("qFrom").value="";$("qTo").value="";}
+    else{var to=new Date(),from=new Date();from.setDate(from.getDate()-(days-1));function di(d){d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);}$("qFrom").value=di(from);$("qTo").value=di(to);filter.from=$("qFrom").value;filter.to=$("qTo").value;}
+    renderLog();
+  });});
   function renderFeelQuick(){
-    // derive frequent single words from feelings for one-tap symptom filter
     var counts={};
-    entries.forEach(function(e){
-      (e.feel||"").toLowerCase().split(/[^a-z]+/).forEach(function(w){
-        if(w.length<4)return;
-        if(["with","that","this","after","really","still","very","feel","feeling","felt","about","some","have","just"].indexOf(w)!==-1)return;
-        counts[w]=(counts[w]||0)+1;
-      });
-    });
+    entries.forEach(function(e){(e.feel||"").toLowerCase().split(/[^a-z]+/).forEach(function(w){if(w.length<4)return;if(["with","that","this","after","really","still","very","feel","feeling","felt","about","some","have","just"].indexOf(w)!==-1)return;counts[w]=(counts[w]||0)+1;});});
     var words=Object.keys(counts).filter(function(w){return counts[w]>=2;}).sort(function(a,b){return counts[b]-counts[a];}).slice(0,6);
-    var c=$("feelQuick");c.innerHTML="";
-    if(words.length===0)return;
-    words.forEach(function(w){
-      var el=document.createElement("div");el.className="chip";el.textContent=w;
-      el.addEventListener("click",function(){$("qText").value=w;readFilterInputs();});
-      c.appendChild(el);
-    });
+    var c=$("feelQuick");c.innerHTML="";if(!words.length)return;
+    words.forEach(function(w){var el=document.createElement("div");el.className="chip";el.textContent=w;el.addEventListener("click",function(){$("qText").value=w;readFilterInputs();});c.appendChild(el);});
   }
-
-  // ---- render log ----
   function renderLog(){
-    var list=$("logList"), data=applyFilter(sorted());
-    var active=filter.text||filter.from||filter.to;
-    $("filterStatus").textContent = active ? (data.length+" entr"+(data.length===1?"y":"ies")+" match") : "";
+    var list=$("logList"),data=applyFilter(sorted()),active=filter.text||filter.from||filter.to;
+    $("filterStatus").textContent=active?(data.length+" entr"+(data.length===1?"y":"ies")+" match"):"";
     if(entries.length===0){list.innerHTML='<div class="empty"><div class="big">🍽️</div>No entries yet.<br>Tap <b>Start talking</b> up top to add your first one.</div>';return;}
     if(data.length===0){list.innerHTML='<div class="empty"><div class="big">🔍</div>Nothing matches that search.<br>Tap <b>Clear</b> to see everything.</div>';return;}
     var html="",cur="";
     data.forEach(function(e){
-      var day=fmtDay(e.ts);
-      if(day!==cur){if(cur)html+="</div>";html+='<div class="day-group"><div class="day-head">'+esc(day)+'</div>';cur=day;}
+      var day=fmtDay(e.ts);if(day!==cur){if(cur)html+="</div>";html+='<div class="day-group"><div class="day-head">'+esc(day)+'</div>';cur=day;}
       html+='<div class="entry"><div class="entry-top"><span class="entry-time">'+esc(fmtTime(e.ts))+'</span>';
       if(e.intensity){var cls=e.intensity==="mild"?"mild":(e.intensity==="moderate"?"mod":"severe");html+='<span class="pill '+cls+'">'+esc(e.intensity)+'</span>';}
       html+='</div>';
       if(e.food)html+='<div class="entry-line"><span class="tag food">Ate</span><span class="entry-text">'+esc(e.food)+'</span></div>';
       if(e.feel)html+='<div class="entry-line"><span class="tag feel">Felt</span><span class="entry-text">'+esc(e.feel)+'</span></div>';
-      var meta=[];
-      if(e.timing)meta.push("⏱ "+esc(e.timing));
-      if(e.bristol)meta.push("Bristol type "+esc(e.bristol));
+      var meta=[];if(e.timing)meta.push("⏱ "+esc(e.timing));if(e.bristol)meta.push("Bristol type "+esc(e.bristol));
       if(meta.length)html+='<div class="entry-meta">'+meta.join(" · ")+'</div>';
       html+='<div class="entry-actions"><button onclick="editEntry(\''+e.id+'\')">Edit</button><button class="del" onclick="deleteEntry(\''+e.id+'\')">Delete</button></div></div>';
     });
     html+="</div>";list.innerHTML=html;
   }
-
-  window.editEntry=function(id){
-    var e=entries.filter(function(x){return x.id===id;})[0];if(!e)return;
-    $("foodInput").value=e.food||"";$("feelInput").value=e.feel||"";$("timeInput").value=tsToDateInput(e.ts);
-    setPickUI(e);
-    $("saveBtn").dataset.editId=id;$("saveBtn").textContent="Update entry";
-    $("stepLabel").textContent="Editing";$("stepPrompt").textContent="Fix it, then update";guidedStep=0;
-    try{window.scrollTo({top:0,behavior:"smooth"});}catch(e2){}
-  };
+  window.editEntry=function(id){var e=entries.filter(function(x){return x.id===id;})[0];if(!e)return;
+    $("foodInput").value=e.food||"";$("feelInput").value=e.feel||"";$("timeInput").value=tsToDateInput(e.ts);setPickUI(e);
+    $("saveBtn").dataset.editId=id;$("saveBtn").textContent="Update entry";$("stepLabel").textContent="Editing";$("stepPrompt").textContent="Fix it, then update";guidedStep=0;
+    try{window.scrollTo({top:0,behavior:"smooth"});}catch(e2){}};
   window.deleteEntry=function(id){if(!confirm("Delete this entry?"))return;entries=entries.filter(function(x){return x.id!==id;});save();renderAll();};
 
-  // ---- patterns / trigger ranking ----
-  function isSymptom(e){
-    if(e.intensity==="moderate"||e.intensity==="severe")return true;
-    if(e.intensity==="mild")return false; // explicitly mild = not counted as a trigger hit
-    return !!(e.feel&&e.feel.trim()); // no intensity set: any noted feeling counts
-  }
+  // ---- patterns ----
+  function isSymptom(e){if(e.intensity==="moderate"||e.intensity==="severe")return true;if(e.intensity==="mild")return false;return !!(e.feel&&e.feel.trim());}
   function renderSummary(){
     var list=$("summaryList");
     if(entries.length===0){list.innerHTML='<div class="empty"><div class="big">🔎</div>Once a few meals are logged,<br>this ranks the likely suspects.</div>';return;}
     var g={};
-    sorted().forEach(function(e){
-      if(!e.food)return;var k=e.food.toLowerCase().trim();
-      if(!g[k])g[k]={label:e.food,total:0,sympt:0,items:[]};
-      g[k].total++;
-      if(isSymptom(e)){g[k].sympt++;g[k].items.push({feel:e.feel,intensity:e.intensity,ts:e.ts});}
-    });
+    sorted().forEach(function(e){if(!e.food)return;var k=e.food.toLowerCase().trim();if(!g[k])g[k]={label:e.food,total:0,sympt:0,items:[]};g[k].total++;if(isSymptom(e)){g[k].sympt++;g[k].items.push({feel:e.feel,intensity:e.intensity,ts:e.ts});}});
     var keys=Object.keys(g).filter(function(k){return g[k].sympt>0;});
-    if(keys.length===0){list.innerHTML='<div class="empty">No symptom-linked foods yet.<br>Keep logging and patterns will show here.</div>';return;}
-    keys.sort(function(a,b){return g[b].sympt-g[a].sympt || (g[b].sympt/g[b].total)-(g[a].sympt/g[a].total);});
+    if(!keys.length){list.innerHTML='<div class="empty">No symptom-linked foods yet.<br>Keep logging and patterns will show here.</div>';return;}
+    keys.sort(function(a,b){return g[b].sympt-g[a].sympt||(g[b].sympt/g[b].total)-(g[a].sympt/g[a].total);});
     var html="";
-    keys.forEach(function(k){
-      var it=g[k],rate=Math.round(it.sympt/it.total*100);
+    keys.forEach(function(k){var it=g[k],rate=Math.round(it.sympt/it.total*100);
       html+='<div class="summary-item"><div class="summary-food"><span>'+esc(it.label)+'</span><span class="summary-rate">'+it.sympt+' of '+it.total+' times</span></div>';
       html+='<div class="summary-bar"><i style="width:'+rate+'%"></i></div>';
-      it.items.slice(0,5).forEach(function(x){
-        var lab=x.intensity?(x.intensity+" — "):"";
-        html+='<div class="summary-feel">'+esc(lab)+(x.feel?esc(x.feel):'<span class="when">symptom</span>')+' <span class="when">· '+esc(fmtDay(x.ts))+'</span></div>';
-      });
+      it.items.slice(0,5).forEach(function(x){var lab=x.intensity?(x.intensity+" — "):"";html+='<div class="summary-feel">'+esc(lab)+(x.feel?esc(x.feel):'<span class="when">symptom</span>')+' <span class="when">· '+esc(fmtDay(x.ts))+'</span></div>';});
       if(it.items.length>5)html+='<div class="summary-feel"><span class="when">+ '+(it.items.length-5)+' more</span></div>';
-      html+='</div>';
-    });
+      html+='</div>';});
     list.innerHTML=html;
   }
 
-  // ---- report / export ----
-  function entriesInRange(from,to){
-    return sorted().filter(function(e){
-      if(from&&e.ts<dayStart(from))return false;
-      if(to&&e.ts>dayEnd(to))return false;return true;
+  // ---- meds ----
+  function timeIdx(t){var i=TIME_ORDER.indexOf(t);return i===-1?99:i;}
+  function doseTaken(medId,time,day){return !!(medLog[day]&&medLog[day][medId+"::"+time]);}
+  window.toggleDose=function(medId,time){
+    var day=todayInput();if(!medLog[day])medLog[day]={};var k=medId+"::"+time;
+    if(medLog[day][k])delete medLog[day][k];else medLog[day][k]=Date.now();
+    save();renderMeds();
+  };
+  window.prnTake=function(medId){var day=todayInput();if(!medLog[day])medLog[day]={};medLog[day][medId+"::prn::"+Date.now()]=Date.now();save();renderMeds();};
+  function prnCountToday(medId){var day=todayInput(),n=0,o=medLog[day]||{};Object.keys(o).forEach(function(k){if(k.indexOf(medId+"::prn::")===0)n++;});return n;}
+
+  function renderMedsToday(){
+    var box=$("medsToday"),due=$("medsDue");
+    if(meds.length===0){box.innerHTML='<div class="empty"><div class="big">💊</div>No medications yet.<br>Add her meds below and they\'ll show up here as a daily checklist.</div>';due.innerHTML="";return;}
+    var day=todayInput(),rows=[],pending=0;
+    meds.forEach(function(m){(m.times||[]).forEach(function(t){rows.push({m:m,t:t});});});
+    rows.sort(function(a,b){return timeIdx(a.t)-timeIdx(b.t);});
+    var html="";
+    rows.forEach(function(r){
+      var m=r.m,t=r.t,sub=[(m.dose||""),(m.pills?m.pills+(m.pills==1?" pill":" pills"):"")].filter(Boolean).join(" · ");
+      if(t==="As needed"){
+        var n=prnCountToday(m.id);
+        html+='<div class="prn-row"><div><div class="med-name">'+esc(m.name)+'</div><div class="med-sub">'+esc(sub)+' · as needed'+(n?' · taken '+n+'× today':'')+'</div></div>'
+            +'<button class="prn-btn" onclick="prnTake(\''+m.id+'\')">Took it now</button></div>';
+      }else{
+        var taken=doseTaken(m.id,t,day);if(!taken)pending++;
+        html+='<div class="med-row'+(taken?' taken':'')+'" onclick="toggleDose(\''+m.id+'\',\''+esc(t)+'\')">'
+            +'<span class="med-box">'+(taken?'✓':'')+'</span>'
+            +'<div><div class="med-name">'+esc(m.name)+'</div><div class="med-sub">'+esc(sub)+'</div></div>'
+            +'<span class="med-when">'+esc(t)+'</span></div>';
+      }
     });
+    box.innerHTML=html;
+    if(pending>0)due.innerHTML='<div class="med-due pending">⏰ Still to take today: '+pending+'</div>';
+    else due.innerHTML='<div class="med-due clear">✓ All scheduled meds taken today</div>';
   }
-  function topSuspects(data,n){
-    var g={};
-    data.forEach(function(e){if(!e.food)return;var k=e.food.toLowerCase().trim();if(!g[k])g[k]={label:e.food,total:0,sympt:0};g[k].total++;if(isSymptom(e))g[k].sympt++;});
-    return Object.keys(g).filter(function(k){return g[k].sympt>0;}).map(function(k){return g[k];})
-      .sort(function(a,b){return b.sympt-a.sympt;}).slice(0,n||5);
+
+  function renderMedsManage(){
+    var box=$("medsManage");
+    if(meds.length===0){box.innerHTML='';return;}
+    var html="";
+    meds.slice().sort(function(a,b){return (a.name||"").localeCompare(b.name||"");}).forEach(function(m){
+      var sub=[(m.dose||""),(m.pills?m.pills+(m.pills==1?" pill":" pills"):"")].filter(Boolean).join(" · ");
+      var when=(m.times||[]).join(", ");
+      html+='<div class="med-manage"><div class="mm-top"><div><div class="mm-name">'+esc(m.name)+'</div><div class="mm-sub">'+esc(sub)+(when?' · '+esc(when):'')+'</div></div>'
+          +'<div class="mm-actions"><button onclick="editMed(\''+m.id+'\')">Edit</button><button class="del" onclick="deleteMed(\''+m.id+'\')">Delete</button></div></div></div>';
+    });
+    box.innerHTML=html;
   }
+
+  // med add form
+  $("medTimes").querySelectorAll(".chip").forEach(function(el){el.addEventListener("click",function(){
+    var v=el.getAttribute("data-v"),i=medTimesSel.indexOf(v);
+    if(i===-1){medTimesSel.push(v);el.classList.add("sel");}else{medTimesSel.splice(i,1);el.classList.remove("sel");}
+  });});
+  function resetMedForm(){
+    $("medName").value="";$("medDose").value="";$("medPills").value="";
+    medTimesSel=[];$("medTimes").querySelectorAll(".chip").forEach(function(x){x.classList.remove("sel");});
+    delete $("medSaveBtn").dataset.editId;$("medSaveBtn").textContent="Add medication";$("medFormTitle").textContent="Add a medication";
+  }
+  $("medCancelBtn").addEventListener("click",resetMedForm);
+  $("medSaveBtn").addEventListener("click",function(){
+    var name=$("medName").value.trim();
+    if(!name){alert("Give the medication a name.");return;}
+    if(medTimesSel.length===0){alert("Pick when she takes it (Morning, Noon, etc.).");return;}
+    var dose=$("medDose").value.trim(),pills=parseInt($("medPills").value,10);if(isNaN(pills)||pills<1)pills="";
+    var editId=$("medSaveBtn").dataset.editId;
+    if(editId){for(var i=0;i<meds.length;i++){if(meds[i].id===editId){meds[i].name=name;meds[i].dose=dose;meds[i].pills=pills;meds[i].times=medTimesSel.slice();break;}}}
+    else{meds.push({id:uid("m"),name:name,dose:dose,pills:pills,times:medTimesSel.slice()});}
+    save();resetMedForm();renderMeds();
+  });
+  window.editMed=function(id){var m=meds.filter(function(x){return x.id===id;})[0];if(!m)return;
+    $("medName").value=m.name||"";$("medDose").value=m.dose||"";$("medPills").value=m.pills||"";
+    medTimesSel=(m.times||[]).slice();
+    $("medTimes").querySelectorAll(".chip").forEach(function(x){x.classList.toggle("sel",medTimesSel.indexOf(x.getAttribute("data-v"))!==-1);});
+    $("medSaveBtn").dataset.editId=id;$("medSaveBtn").textContent="Update medication";$("medFormTitle").textContent="Edit medication";
+    try{$("medName").scrollIntoView({behavior:"smooth",block:"center"});}catch(e){}
+  };
+  window.deleteMed=function(id){if(!confirm("Delete this medication? (Past taken records stay in backups.)"))return;meds=meds.filter(function(x){return x.id!==id;});save();renderMeds();};
+
+  function renderMeds(){renderMedsToday();renderMedsManage();}
+
+  // ---- report ----
+  function entriesInRange(from,to){return sorted().filter(function(e){if(from&&e.ts<dayStart(from))return false;if(to&&e.ts>dayEnd(to))return false;return true;});}
+  function topSuspects(data,n){var g={};data.forEach(function(e){if(!e.food)return;var k=e.food.toLowerCase().trim();if(!g[k])g[k]={label:e.food,total:0,sympt:0};g[k].total++;if(isSymptom(e))g[k].sympt++;});return Object.keys(g).filter(function(k){return g[k].sympt>0;}).map(function(k){return g[k];}).sort(function(a,b){return b.sympt-a.sympt;}).slice(0,n||5);}
+  function medDosesInRange(medId,from,to){
+    var n=0;Object.keys(medLog).forEach(function(day){
+      if(from&&day<from)return;if(to&&day>to)return;
+      var o=medLog[day];Object.keys(o).forEach(function(k){if(k.indexOf(medId+"::")===0)n++;});
+    });return n;}
   function buildText(from,to){
     var data=entriesInRange(from,to),lines=[];
     lines.push("FOOD & SYMPTOM LOG");
@@ -604,34 +581,22 @@
     lines.push("Entries: "+data.length);
     var sus=topSuspects(data,5);
     if(sus.length){lines.push("");lines.push("TOP SUSPECT FOODS (symptom followed):");sus.forEach(function(s){lines.push("  - "+s.label+": "+s.sympt+" of "+s.total+" times");});}
+    if(meds.length){lines.push("");lines.push("MEDICATIONS:");meds.forEach(function(m){var sched=(m.times||[]).join(", ");var dosed=medDosesInRange(m.id,from,to);lines.push("  - "+m.name+(m.dose?" ("+m.dose+")":"")+(m.pills?", "+m.pills+" pills":"")+" — "+sched+"; logged "+dosed+" doses in range");});}
     lines.push("");lines.push("----- FULL LOG -----");
     var cur="";
-    data.forEach(function(e){
-      var day=fmtDay(e.ts);if(day!==cur){lines.push("");lines.push(day.toUpperCase());cur=day;}
-      var p=["  "+fmtTime(e.ts)];
-      if(e.food)p.push("Ate: "+e.food);
-      if(e.feel)p.push("Felt: "+e.feel);
-      if(e.intensity)p.push("("+e.intensity+")");
-      if(e.timing)p.push(e.timing);
-      if(e.bristol)p.push("Bristol "+e.bristol);
-      lines.push(p.join("  |  "));
-    });
+    data.forEach(function(e){var day=fmtDay(e.ts);if(day!==cur){lines.push("");lines.push(day.toUpperCase());cur=day;}
+      var p=["  "+fmtTime(e.ts)];if(e.food)p.push("Ate: "+e.food);if(e.feel)p.push("Felt: "+e.feel);if(e.intensity)p.push("("+e.intensity+")");if(e.timing)p.push(e.timing);if(e.bristol)p.push("Bristol "+e.bristol);lines.push(p.join("  |  "));});
     return lines.join("\n");
   }
-
   $("shareBtn").addEventListener("click",function(){
-    if(entries.length===0){alert("Nothing to export yet.");return;}
+    if(entries.length===0&&meds.length===0){alert("Nothing to export yet.");return;}
     reportName=$("nameInput").value.trim();save();
     var text=buildText($("repFrom").value,$("repTo").value);
     if(navigator.share){navigator.share({title:"Food & Symptom Log",text:text}).catch(function(){});}
-    else{
-      try{var b=new Blob([text],{type:"text/plain"});var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="food-symptom-log.txt";document.body.appendChild(a);a.click();document.body.removeChild(a);}
-      catch(e){alert("Couldn't export automatically. Here's your log:\n\n"+text);}
-    }
+    else{try{var b=new Blob([text],{type:"text/plain"});var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="food-symptom-log.txt";document.body.appendChild(a);a.click();document.body.removeChild(a);}catch(e){alert("Couldn't export automatically. Here's your log:\n\n"+text);}}
   });
-
   $("printBtn").addEventListener("click",function(){
-    if(entries.length===0){alert("Nothing to print yet.");return;}
+    if(entries.length===0&&meds.length===0){alert("Nothing to print yet.");return;}
     reportName=$("nameInput").value.trim();save();
     var from=$("repFrom").value,to=$("repTo").value,data=entriesInRange(from,to),sus=topSuspects(data,5);
     var h='<div style="font-family:-apple-system,sans-serif;padding:16px;">';
@@ -639,74 +604,63 @@
     if(reportName)h+='<div><b>For:</b> '+esc(reportName)+'</div>';
     h+='<div style="color:#555;font-size:11pt;">Range '+esc(from||"start")+' to '+esc(to||"today")+' · '+data.length+' entries · exported '+esc(new Date().toLocaleDateString())+'</div>';
     if(sus.length){h+='<div class="p-sum"><b>Top suspect foods (a symptom followed):</b><br>';sus.forEach(function(s){h+='• '+esc(s.label)+' — '+s.sympt+' of '+s.total+' times<br>';});h+='</div>';}
+    if(meds.length){h+='<div class="p-sum"><b>Medications:</b><br>';meds.forEach(function(m){var sched=(m.times||[]).join(", ");var dosed=medDosesInRange(m.id,from,to);h+='• '+esc(m.name)+(m.dose?' ('+esc(m.dose)+')':'')+(m.pills?', '+m.pills+' pills':'')+' — '+esc(sched)+'; logged '+dosed+' doses<br>';});h+='</div>';}
     var cur="";
-    data.forEach(function(e){
-      var day=fmtDay(e.ts);if(day!==cur){if(cur)h+='</div>';h+='<div class="p-day"><h3>'+esc(day)+'</h3>';cur=day;}
-      h+='<div class="p-entry"><div class="p-time">'+esc(fmtTime(e.ts));
-      if(e.intensity)h+=' ['+esc(e.intensity)+']';h+='</div>';
+    data.forEach(function(e){var day=fmtDay(e.ts);if(day!==cur){if(cur)h+='</div>';h+='<div class="p-day"><h3>'+esc(day)+'</h3>';cur=day;}
+      h+='<div class="p-entry"><div class="p-time">'+esc(fmtTime(e.ts));if(e.intensity)h+=' ['+esc(e.intensity)+']';h+='</div>';
       if(e.food)h+='<div class="p-line"><span class="p-lab">Ate:</span> '+esc(e.food)+'</div>';
       if(e.feel)h+='<div class="p-line"><span class="p-lab">Felt:</span> '+esc(e.feel)+'</div>';
-      var m=[];if(e.timing)m.push(esc(e.timing));if(e.bristol)m.push("Bristol type "+esc(e.bristol));
-      if(m.length)h+='<div class="p-line">'+m.join(" · ")+'</div>';
-      h+='</div>';
-    });
+      var m=[];if(e.timing)m.push(esc(e.timing));if(e.bristol)m.push("Bristol type "+esc(e.bristol));if(m.length)h+='<div class="p-line">'+m.join(" · ")+'</div>';
+      h+='</div>';});
     if(cur)h+='</div>';h+='</div>';
     $("printArea").innerHTML=h;window.print();
   });
 
   // ---- backup / restore ----
   $("backupBtn").addEventListener("click",function(){
-    if(entries.length===0){alert("Nothing to back up yet.");return;}
-    var payload={app:"food-feelings",version:"1.1",exported:new Date().toISOString(),name:reportName,entries:entries};
-    var text=JSON.stringify(payload,null,2);
-    var fn="food-feelings-backup-"+todayInput()+".json";
-    if(navigator.share && navigator.canShare){
-      try{var file=new File([text],fn,{type:"application/json"});
-        if(navigator.canShare({files:[file]})){navigator.share({files:[file],title:"Food & Feelings backup"}).catch(function(){});return;}}catch(e){}
-    }
-    try{var b=new Blob([text],{type:"application/json"});var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=fn;document.body.appendChild(a);a.click();document.body.removeChild(a);}
-    catch(e){alert("Couldn't export the backup file on this browser.");}
+    if(entries.length===0&&meds.length===0){alert("Nothing to back up yet.");return;}
+    var payload={app:"food-feelings",version:"1.2",exported:new Date().toISOString(),name:reportName,entries:entries,meds:meds,medLog:medLog};
+    var text=JSON.stringify(payload,null,2),fn="food-feelings-backup-"+todayInput()+".json";
+    if(navigator.share&&navigator.canShare){try{var file=new File([text],fn,{type:"application/json"});if(navigator.canShare({files:[file]})){navigator.share({files:[file],title:"Food & Feelings backup"}).catch(function(){});return;}}catch(e){}}
+    try{var b=new Blob([text],{type:"application/json"});var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=fn;document.body.appendChild(a);a.click();document.body.removeChild(a);}catch(e){alert("Couldn't export the backup file on this browser.");}
   });
   $("restoreBtn").addEventListener("click",function(){$("restoreInput").click();});
   $("restoreInput").addEventListener("change",function(ev){
-    var f=ev.target.files&&ev.target.files[0];if(!f)return;
-    var r=new FileReader();
+    var f=ev.target.files&&ev.target.files[0];if(!f)return;var r=new FileReader();
     r.onload=function(){
       try{
         var data=JSON.parse(r.result);
-        var incoming=Array.isArray(data)?data:(data.entries||[]);
-        if(!Array.isArray(incoming)||!incoming.length){alert("That file has no entries to restore.");return;}
-        var have={};entries.forEach(function(e){have[e.id]=1;});
-        var added=0;
-        incoming.forEach(function(e){
-          if(e&&e.id&&!have[e.id]){entries.push(e);have[e.id]=1;added++;}
-          else if(e&&!e.id){e.id="e"+Date.now()+Math.random().toString(36).slice(2,6);entries.push(e);added++;}
-        });
+        var inc=Array.isArray(data)?data:(data.entries||[]);
+        var have={};entries.forEach(function(e){have[e.id]=1;});var added=0;
+        inc.forEach(function(e){if(e&&e.id&&!have[e.id]){entries.push(e);have[e.id]=1;added++;}else if(e&&!e.id){e.id=uid("e");entries.push(e);added++;}});
+        var medsAdded=0;
+        if(data.meds&&Array.isArray(data.meds)){var mh={};meds.forEach(function(m){mh[m.id]=1;});data.meds.forEach(function(m){if(m&&m.id&&!mh[m.id]){meds.push(m);mh[m.id]=1;medsAdded++;}});}
+        if(data.medLog&&typeof data.medLog==="object"){Object.keys(data.medLog).forEach(function(day){if(!medLog[day])medLog[day]={};Object.keys(data.medLog[day]).forEach(function(k){if(!(k in medLog[day]))medLog[day][k]=data.medLog[day][k];});});}
         if(data.name&&!reportName)reportName=data.name;
         save();renderAll();
-        alert("Restored "+added+" entr"+(added===1?"y":"ies")+".");
+        alert("Restored "+added+" entr"+(added===1?"y":"ies")+(medsAdded?" and "+medsAdded+" medication(s)":"")+".");
       }catch(e){alert("Couldn't read that file — make sure it's a backup from this app.");}
       $("restoreInput").value="";
     };
     r.readAsText(f);
   });
-
   $("wipeBtn").addEventListener("click",function(){
-    if(!confirm("Delete ALL entries? Back up first if you want a copy."))return;
+    if(!confirm("Delete ALL data (entries and meds)? Back up first if you want a copy."))return;
     if(!confirm("Really delete everything? This can't be undone."))return;
-    entries=[];save();renderAll();showTab("log");
+    entries=[];meds=[];medLog={};save();renderAll();showTab("log");
   });
 
   // ---- tabs ----
   window.showTab=function(t){
-    ["log","summary","share"].forEach(function(n){
+    ["log","summary","meds","share"].forEach(function(n){
       $("view-"+n).classList.toggle("hidden",n!==t);
       $("tab"+n.charAt(0).toUpperCase()+n.slice(1)).classList.toggle("active",n===t);
     });
     if(t==="summary")renderSummary();
+    if(t==="meds")renderMeds();
   };
 
-  function renderAll(){renderRecentFoods();renderFeelQuick();renderLog();renderSummary();}
+  function renderAll(){renderRecentFoods();renderFeelQuick();renderLog();renderSummary();renderMeds();}
 
   // ---- init ----
   load();
