@@ -3,19 +3,22 @@
 <!--
 ======================================================================
   Food & Feelings Tracker
-  Version:       v1.2
-  Last Modified: 2026-12-16
+  Version:       v1.3
+  Last Modified: 2026-12-24
   Changelog:
-    v1.2 (2026-12-16) - Added Meds tab: add/edit medications (name,
-      dose, # pills, schedule), daily "did you take it?" checklist with
-      taken/missed logging, "still to take today" nudge, as-needed
-      dosing, medications folded into the doctor report and backup.
-      Meds are stored on-device only (never in the public source).
-    v1.1 (2026-12-15) - Intensity, timing, Bristol pick, recent-food
-      chips, search/filter (day/range/symptom), trigger ranking, doctor
-      PDF with range+summary, backup/restore to JSON file.
-    v1.0 (2026-12-13) - Initial build: guided voice capture, typed
-      fallback, editable timestamp, day-grouped log, Share/Print export.
+    v1.3 (2026-12-24) - Reliability fixes: (1) Saving — storage
+      self-test on open with a red warning banner if the browser is
+      blocking saves (e.g. Private Browsing), plus a "Saved ✓" toast on
+      every save. (2) Voice — keep-listening mode that auto-resumes so
+      it no longer cuts off after a few words; keyboard-mic tip added.
+      (3) Timestamps — "when did you eat?" quick chips (Now / 15m / 30m
+      / 1h / 2h ago) so entries reflect meal time, not log time.
+    v1.2 (2026-12-16) - Meds tab: add/edit meds, daily checklist,
+      as-needed dosing, meds in report + backup (on-device only).
+    v1.1 (2026-12-15) - Intensity, timing, Bristol, recent-food chips,
+      search/filter, trigger ranking, doctor PDF, backup/restore.
+    v1.0 (2026-12-13) - Initial build: guided voice capture, log,
+      Share/Print export.
 ======================================================================
 -->
 <head>
@@ -49,6 +52,10 @@
   header p{margin:3px 0 0;color:var(--ink-soft);font-size:14px;}
   .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:14px;}
 
+  .warn-banner{background:var(--warn);color:#fff;border-radius:12px;padding:12px 14px;font-size:14px;font-weight:600;margin-bottom:14px;line-height:1.4;}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:var(--accent-dark);color:#fff;font-size:15px;font-weight:600;padding:11px 20px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50;}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
   .prompt-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);margin-bottom:5px;}
   .big-prompt{font-size:19px;font-weight:600;margin:2px 0 12px;letter-spacing:-.01em;}
   .field{margin-bottom:12px;}
@@ -66,6 +73,7 @@
   .chip.mod.sel{background:var(--mod);border-color:var(--mod);}
   .chip.severe.sel{background:var(--severe);border-color:var(--severe);}
   .sub-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);margin:14px 0 6px;}
+  .tip{font-size:13px;color:var(--ink-soft);margin:8px 0 0;line-height:1.4;}
   .disclosure{margin-top:6px;}
   .disclosure summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--accent-dark);list-style:none;padding:6px 0;}
   .disclosure summary::-webkit-details-marker{display:none;}
@@ -85,7 +93,7 @@
   @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(198,85,63,.4);}50%{box-shadow:0 0 0 12px rgba(198,85,63,0);}}
   .interim{text-align:center;font-size:15px;color:var(--ink-soft);font-style:italic;min-height:20px;margin-top:6px;}
   .listening-note{text-align:center;font-size:14px;color:var(--warn);margin-top:8px;font-weight:600;min-height:18px;}
-  .time-row{display:flex;align-items:center;gap:10px;margin:14px 0;}
+  .time-row{display:flex;align-items:center;gap:10px;margin:10px 0 0;}
   .time-row label{font-size:13px;color:var(--ink-soft);font-weight:600;white-space:nowrap;}
   input[type="datetime-local"],input[type="date"]{font-family:inherit;font-size:15px;padding:9px 11px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);}
   .time-row input{flex:1;}
@@ -127,7 +135,6 @@
   .summary-feel::before{content:"";position:absolute;left:0;top:10px;width:6px;height:6px;border-radius:50%;background:var(--feel);}
   .summary-feel .when{color:var(--ink-soft);font-size:12px;}
 
-  /* meds */
   .med-due{border-radius:12px;padding:12px 14px;font-size:15px;font-weight:600;margin-bottom:14px;}
   .med-due.pending{background:var(--food-soft);color:var(--food);}
   .med-due.clear{background:var(--accent-soft);color:var(--accent-dark);}
@@ -175,6 +182,8 @@
     <p>Talk it in. Spot patterns. Show your doctor.</p>
   </header>
 
+  <div id="storageWarn" class="warn-banner hidden"></div>
+
   <!-- ADD CARD -->
   <div class="card" id="addCard">
     <div class="prompt-label" id="stepLabel">Tap to log</div>
@@ -192,6 +201,7 @@
         <div class="field-head"><span class="dot feel"></span><label>How you feel</label></div>
         <textarea id="feelInput" placeholder="e.g. bloated and tired"></textarea>
       </div>
+      <p class="tip">💡 Trouble with the mic? Tap a box above and press the 🎤 key on your iPhone keyboard — that's Apple's dictation and it's the most reliable.</p>
     </div>
     <div class="sub-label">How strong is it?</div>
     <div class="chips" id="intensityChips">
@@ -218,8 +228,16 @@
         <div class="bristol-opt" data-v="7"><span class="bristol-num">7</span><span class="bristol-txt">Watery, no solid pieces (diarrhea)</span></div>
       </div>
     </details>
-    <div class="time-row"><label>When:</label><input type="datetime-local" id="timeInput"></div>
-    <div class="row"><button class="ghost" id="clearBtn">Clear</button><button id="saveBtn">Save entry</button></div>
+    <div class="sub-label">When did you eat?</div>
+    <div class="chips" id="whenChips">
+      <div class="chip" data-min="0">Now</div>
+      <div class="chip" data-min="15">15m ago</div>
+      <div class="chip" data-min="30">30m ago</div>
+      <div class="chip" data-min="60">1h ago</div>
+      <div class="chip" data-min="120">2h ago</div>
+    </div>
+    <div class="time-row"><label>Exact time:</label><input type="datetime-local" id="timeInput"></div>
+    <div class="row" style="margin-top:14px;"><button class="ghost" id="clearBtn">Clear</button><button id="saveBtn">Save entry</button></div>
   </div>
 
   <!-- TABS -->
@@ -282,7 +300,7 @@
 
   <!-- SHARE -->
   <div id="view-share" class="hidden">
-    <div class="banner warn">Entries are saved only on this phone. Back up to a file regularly so nothing is lost if Safari is cleared or you switch phones.</div>
+    <div class="banner warn">Entries are saved only on this phone. Open this app the same way each time (the Home Screen icon <b>or</b> the Safari link, not both), and back up to a file regularly so nothing is lost.</div>
     <div class="card">
       <div class="prompt-label">Doctor report</div>
       <div class="field" style="margin-top:6px;"><textarea id="nameInput" placeholder="Name to put on the report" style="min-height:42px;"></textarea></div>
@@ -301,6 +319,7 @@
   </div>
 </div>
 
+<div id="toast" class="toast"></div>
 <div id="printArea"></div>
 
 <script>
@@ -313,10 +332,15 @@
   var filter={text:"",from:"",to:""};
   var medTimesSel=[];
   var TIME_ORDER=["Morning","Noon","Evening","Bedtime","As needed"];
+  var storageBlocked=false;
 
   function $(id){return document.getElementById(id);}
   function esc(s){var d=document.createElement("div");d.textContent=s==null?"":s;return d.innerHTML;}
   function uid(p){return (p||"e")+Date.now()+Math.random().toString(36).slice(2,6);}
+
+  function toast(msg){var t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove("show");},1400);}
+  function showStorageWarn(){storageBlocked=true;var b=$("storageWarn");b.innerHTML="⚠️ This browser isn't saving data. If Safari is in <b>Private Browsing</b>, turn it off and reopen this page — until then, nothing you log will be kept.";b.classList.remove("hidden");}
+  function storageWorks(){try{var k="__t"+Date.now();localStorage.setItem(k,"1");var ok=localStorage.getItem(k)==="1";localStorage.removeItem(k);return ok;}catch(e){return false;}}
 
   function load(){
     try{var r=localStorage.getItem(STORE_KEY);entries=r?JSON.parse(r):[];if(!Array.isArray(entries))entries=[];}catch(e){entries=[];}
@@ -324,14 +348,18 @@
     try{var m=localStorage.getItem(MEDS_KEY);meds=m?JSON.parse(m):[];if(!Array.isArray(meds))meds=[];}catch(e){meds=[];}
     try{var l=localStorage.getItem(MEDLOG_KEY);medLog=l?JSON.parse(l):{};if(typeof medLog!=="object"||!medLog)medLog={};}catch(e){medLog={};}
   }
+  // returns true on success
   function save(){
     try{
       localStorage.setItem(STORE_KEY,JSON.stringify(entries));
       localStorage.setItem(NAME_KEY,reportName);
       localStorage.setItem(MEDS_KEY,JSON.stringify(meds));
       localStorage.setItem(MEDLOG_KEY,JSON.stringify(medLog));
-    }catch(e){alert("Couldn't save on this phone (storage may be full or blocked). Back up to a file to keep your data safe.");}
+      return true;
+    }catch(e){showStorageWarn();return false;}
   }
+  // save triggered by a user action: confirm visibly
+  function saveUser(okMsg){var ok=save();if(ok)toast(okMsg||"Saved ✓");return ok;}
 
   function nowLocalInput(){var d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);}
   function tsToDateInput(ts){var d=new Date(ts);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);}
@@ -341,32 +369,45 @@
   function dayStart(d){var p=d.split("-");return new Date(+p[0],+p[1]-1,+p[2],0,0,0,0).getTime();}
   function dayEnd(d){var p=d.split("-");return new Date(+p[0],+p[1]-1,+p[2],23,59,59,999).getTime();}
 
-  // ---- speech ----
+  // ---- speech (keep-listening) ----
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  var recog=null,listening=false,targetField=null,guidedStep=0;
+  var recog=null,recActive=false,session=false,targetField=null,guidedStep=0,restartCount=0;
   if(!SR){$("micBtn").disabled=true;$("micText").textContent="Voice not supported — type below";$("stepPrompt").textContent="Type what you ate and how you feel";}
   function speak(t){try{if(!window.speechSynthesis)return;window.speechSynthesis.cancel();window.speechSynthesis.speak(new SpeechSynthesisUtterance(t));}catch(e){}}
-  function startListening(field){
-    if(!SR||listening)return;targetField=field;
+  function micIdleUI(){$("micBtn").classList.remove("listening");$("micIcon").textContent="🎤";}
+  function micLiveUI(){$("micBtn").classList.add("listening");$("micIcon").textContent="⏹";$("micText").textContent="Listening… tap when you're done";$("listenNote").textContent="Speak freely — pauses are fine";}
+  function startRecog(){
+    if(!SR)return;
     try{recog=new SR();}catch(e){return;}
     recog.lang="en-US";recog.interimResults=true;recog.continuous=false;recog.maxAlternatives=1;
-    recog.onstart=function(){listening=true;$("micBtn").classList.add("listening");$("micIcon").textContent="⏹";$("micText").textContent="Listening… tap to stop";$("listenNote").textContent="Speak now";};
-    recog.onresult=function(ev){var itm="",fin="";for(var i=ev.resultIndex;i<ev.results.length;i++){var t=ev.results[i][0].transcript;if(ev.results[i].isFinal)fin+=t;else itm+=t;}$("interim").textContent=itm;if(fin){var b=$(targetField);b.value=(b.value?b.value+" ":"")+fin.trim();}};
-    recog.onerror=function(ev){$("listenNote").textContent="";if(ev.error==="not-allowed"||ev.error==="service-not-allowed"){$("interim").textContent="";alert("Microphone is blocked. Allow mic access for this page in Safari, or just type instead.");}else if(ev.error==="no-speech"){$("listenNote").textContent="Didn't catch that — tap to try again";}};
-    recog.onend=function(){listening=false;$("micBtn").classList.remove("listening");$("micIcon").textContent="🎤";$("interim").textContent="";advanceGuided();};
-    try{recog.start();}catch(e){listening=false;}
+    recog.onstart=function(){recActive=true;micLiveUI();};
+    recog.onresult=function(ev){var itm="",fin="";for(var i=ev.resultIndex;i<ev.results.length;i++){var t=ev.results[i][0].transcript;if(ev.results[i].isFinal)fin+=t;else itm+=t;}$("interim").textContent=itm;if(fin){var b=$(targetField);b.value=(b.value?b.value.replace(/\s+$/,"")+" ":"")+fin.trim();}};
+    recog.onerror=function(ev){
+      if(ev.error==="not-allowed"||ev.error==="service-not-allowed"){$("interim").textContent="";endSession(false);alert("Microphone is blocked. Allow mic access for this page in Safari (aA → Website Settings → Microphone), or tap a box and use your keyboard's 🎤 key.");}
+      // no-speech / aborted: let onend handle restart
+    };
+    recog.onend=function(){
+      recActive=false;$("interim").textContent="";
+      if(session){ if(restartCount<80){restartCount++;try{recog.start();}catch(e){setTimeout(function(){if(session){try{recog.start();}catch(e2){}}},300);}} else {endSession(true);} }
+      else { micIdleUI(); }
+    };
+    try{recog.start();}catch(e){}
   }
-  function stopListening(){if(recog&&listening){try{recog.stop();}catch(e){}}}
+  function startSession(field){if(!SR)return;targetField=field;session=true;restartCount=0;startRecog();}
+  function endSession(advance){
+    session=false;try{if(recog&&recActive)recog.stop();}catch(e){}
+    recActive=false;micIdleUI();$("listenNote").textContent="";
+    if(advance)advanceGuided();
+  }
   function advanceGuided(){
-    if(guidedStep===1){guidedStep=2;$("stepLabel").textContent="Step 2 of 2";$("stepPrompt").textContent="How do you feel?";$("micText").textContent="Answer: how do you feel";speak("How do you feel?");}
-    else if(guidedStep===2){guidedStep=0;$("stepLabel").textContent="Review & save";$("stepPrompt").textContent="Add detail below, then save";$("micText").textContent="Log again";$("listenNote").textContent="";}
+    if(guidedStep===1){guidedStep=2;$("stepLabel").textContent="Step 2 of 2";$("stepPrompt").textContent="How do you feel?";$("micText").textContent="Tap to answer: how do you feel";speak("How do you feel?");}
+    else if(guidedStep===2){guidedStep=0;$("stepLabel").textContent="Review & save";$("stepPrompt").textContent="Add detail below, then save";$("micText").textContent="Log again";}
   }
   $("micBtn").addEventListener("click",function(){
-    if(listening){stopListening();return;}
-    if(guidedStep===0){guidedStep=1;$("stepLabel").textContent="Step 1 of 2";$("stepPrompt").textContent="What did you eat or drink?";speak("What did you eat or drink?");startListening("foodInput");}
-    else if(guidedStep===1){startListening("foodInput");}
-    else if(guidedStep===2){startListening("feelInput");}
-    else{resetAdd();guidedStep=1;$("stepLabel").textContent="Step 1 of 2";$("stepPrompt").textContent="What did you eat or drink?";speak("What did you eat or drink?");startListening("foodInput");}
+    if(!SR)return;
+    if(session){endSession(true);return;}            // tap = Stop -> advance
+    if(guidedStep===0){resetAdd();guidedStep=1;$("stepLabel").textContent="Step 1 of 2";$("stepPrompt").textContent="What did you eat or drink?";speak("What did you eat or drink?");startSession("foodInput");}
+    else if(guidedStep===2){startSession("feelInput");}
   });
 
   // ---- pickers ----
@@ -390,6 +431,15 @@
     if(e.bristol){var bc=document.querySelector('.bristol-opt[data-v="'+e.bristol+'"]');if(bc){bc.classList.add("sel");$("bristolBox").setAttribute("open","");}pick.bristol=e.bristol;}
   }
 
+  // ---- when chips ----
+  function markWhenChip(min){$("whenChips").querySelectorAll(".chip").forEach(function(x){x.classList.toggle("sel",min!==null&&x.getAttribute("data-min")==String(min));});}
+  $("whenChips").querySelectorAll(".chip").forEach(function(el){el.addEventListener("click",function(){
+    var min=+el.getAttribute("data-min");var d=new Date(Date.now()-min*60000);
+    d.setMinutes(d.getMinutes()-d.getTimezoneOffset());$("timeInput").value=d.toISOString().slice(0,16);
+    markWhenChip(min);
+  });});
+  $("timeInput").addEventListener("input",function(){markWhenChip(null);});
+
   function renderRecentFoods(){
     var seen={},out=[],data=sorted();
     for(var i=0;i<data.length&&out.length<8;i++){var f=(data[i].food||"").trim();if(!f)continue;var k=f.toLowerCase();if(seen[k])continue;seen[k]=1;out.push(f);}
@@ -399,20 +449,21 @@
 
   // ---- add / save entry ----
   function resetAdd(){
-    $("foodInput").value="";$("feelInput").value="";$("timeInput").value=nowLocalInput();
+    $("foodInput").value="";$("feelInput").value="";$("timeInput").value=nowLocalInput();markWhenChip(0);
     $("interim").textContent="";$("listenNote").textContent="";
     $("stepLabel").textContent="Tap to log";$("stepPrompt").textContent="What did you eat or drink?";$("micText").textContent="Start talking";
     guidedStep=0;clearPickUI();delete $("saveBtn").dataset.editId;$("saveBtn").textContent="Save entry";
   }
-  $("clearBtn").addEventListener("click",resetAdd);
+  $("clearBtn").addEventListener("click",function(){if(session)endSession(false);resetAdd();});
   $("saveBtn").addEventListener("click",function(){
+    if(session)endSession(false);
     var food=$("foodInput").value.trim(),feel=$("feelInput").value.trim();
     if(!food&&!feel&&!pick.bristol){alert("Add what you ate, how you feel, or a bowel movement first.");return;}
     var tv=$("timeInput").value,ts=tv?new Date(tv).getTime():Date.now();if(isNaN(ts))ts=Date.now();
     var editId=$("saveBtn").dataset.editId;
     if(editId){for(var i=0;i<entries.length;i++){if(entries[i].id===editId){entries[i].food=food;entries[i].feel=feel;entries[i].ts=ts;entries[i].intensity=pick.intensity;entries[i].timing=pick.timing;entries[i].bristol=pick.bristol;break;}}}
     else{entries.push({id:uid("e"),ts:ts,food:food,feel:feel,intensity:pick.intensity,timing:pick.timing,bristol:pick.bristol});}
-    save();resetAdd();renderAll();showTab("log");try{window.scrollTo({top:0,behavior:"smooth"});}catch(e){}
+    saveUser(editId?"Updated ✓":"Saved ✓");resetAdd();renderAll();showTab("log");try{window.scrollTo({top:0,behavior:"smooth"});}catch(e){}
   });
 
   // ---- filtering ----
@@ -457,10 +508,11 @@
     html+="</div>";list.innerHTML=html;
   }
   window.editEntry=function(id){var e=entries.filter(function(x){return x.id===id;})[0];if(!e)return;
-    $("foodInput").value=e.food||"";$("feelInput").value=e.feel||"";$("timeInput").value=tsToDateInput(e.ts);setPickUI(e);
+    if(session)endSession(false);
+    $("foodInput").value=e.food||"";$("feelInput").value=e.feel||"";$("timeInput").value=tsToDateInput(e.ts);markWhenChip(null);setPickUI(e);
     $("saveBtn").dataset.editId=id;$("saveBtn").textContent="Update entry";$("stepLabel").textContent="Editing";$("stepPrompt").textContent="Fix it, then update";guidedStep=0;
     try{window.scrollTo({top:0,behavior:"smooth"});}catch(e2){}};
-  window.deleteEntry=function(id){if(!confirm("Delete this entry?"))return;entries=entries.filter(function(x){return x.id!==id;});save();renderAll();};
+  window.deleteEntry=function(id){if(!confirm("Delete this entry?"))return;entries=entries.filter(function(x){return x.id!==id;});saveUser("Deleted");renderAll();};
 
   // ---- patterns ----
   function isSymptom(e){if(e.intensity==="moderate"||e.intensity==="severe")return true;if(e.intensity==="mild")return false;return !!(e.feel&&e.feel.trim());}
@@ -487,10 +539,10 @@
   function doseTaken(medId,time,day){return !!(medLog[day]&&medLog[day][medId+"::"+time]);}
   window.toggleDose=function(medId,time){
     var day=todayInput();if(!medLog[day])medLog[day]={};var k=medId+"::"+time;
-    if(medLog[day][k])delete medLog[day][k];else medLog[day][k]=Date.now();
-    save();renderMeds();
+    var nowTaken;if(medLog[day][k]){delete medLog[day][k];nowTaken=false;}else{medLog[day][k]=Date.now();nowTaken=true;}
+    saveUser(nowTaken?"Taken ✓":"Unchecked");renderMeds();
   };
-  window.prnTake=function(medId){var day=todayInput();if(!medLog[day])medLog[day]={};medLog[day][medId+"::prn::"+Date.now()]=Date.now();save();renderMeds();};
+  window.prnTake=function(medId){var day=todayInput();if(!medLog[day])medLog[day]={};medLog[day][medId+"::prn::"+Date.now()]=Date.now();saveUser("Logged ✓");renderMeds();};
   function prnCountToday(medId){var day=todayInput(),n=0,o=medLog[day]||{};Object.keys(o).forEach(function(k){if(k.indexOf(medId+"::prn::")===0)n++;});return n;}
 
   function renderMedsToday(){
@@ -518,7 +570,6 @@
     if(pending>0)due.innerHTML='<div class="med-due pending">⏰ Still to take today: '+pending+'</div>';
     else due.innerHTML='<div class="med-due clear">✓ All scheduled meds taken today</div>';
   }
-
   function renderMedsManage(){
     var box=$("medsManage");
     if(meds.length===0){box.innerHTML='';return;}
@@ -531,8 +582,6 @@
     });
     box.innerHTML=html;
   }
-
-  // med add form
   $("medTimes").querySelectorAll(".chip").forEach(function(el){el.addEventListener("click",function(){
     var v=el.getAttribute("data-v"),i=medTimesSel.indexOf(v);
     if(i===-1){medTimesSel.push(v);el.classList.add("sel");}else{medTimesSel.splice(i,1);el.classList.remove("sel");}
@@ -551,7 +600,7 @@
     var editId=$("medSaveBtn").dataset.editId;
     if(editId){for(var i=0;i<meds.length;i++){if(meds[i].id===editId){meds[i].name=name;meds[i].dose=dose;meds[i].pills=pills;meds[i].times=medTimesSel.slice();break;}}}
     else{meds.push({id:uid("m"),name:name,dose:dose,pills:pills,times:medTimesSel.slice()});}
-    save();resetMedForm();renderMeds();
+    saveUser(editId?"Updated ✓":"Saved ✓");resetMedForm();renderMeds();
   });
   window.editMed=function(id){var m=meds.filter(function(x){return x.id===id;})[0];if(!m)return;
     $("medName").value=m.name||"";$("medDose").value=m.dose||"";$("medPills").value=m.pills||"";
@@ -560,18 +609,13 @@
     $("medSaveBtn").dataset.editId=id;$("medSaveBtn").textContent="Update medication";$("medFormTitle").textContent="Edit medication";
     try{$("medName").scrollIntoView({behavior:"smooth",block:"center"});}catch(e){}
   };
-  window.deleteMed=function(id){if(!confirm("Delete this medication? (Past taken records stay in backups.)"))return;meds=meds.filter(function(x){return x.id!==id;});save();renderMeds();};
-
+  window.deleteMed=function(id){if(!confirm("Delete this medication? (Past taken records stay in backups.)"))return;meds=meds.filter(function(x){return x.id!==id;});saveUser("Deleted");renderMeds();};
   function renderMeds(){renderMedsToday();renderMedsManage();}
 
   // ---- report ----
   function entriesInRange(from,to){return sorted().filter(function(e){if(from&&e.ts<dayStart(from))return false;if(to&&e.ts>dayEnd(to))return false;return true;});}
   function topSuspects(data,n){var g={};data.forEach(function(e){if(!e.food)return;var k=e.food.toLowerCase().trim();if(!g[k])g[k]={label:e.food,total:0,sympt:0};g[k].total++;if(isSymptom(e))g[k].sympt++;});return Object.keys(g).filter(function(k){return g[k].sympt>0;}).map(function(k){return g[k];}).sort(function(a,b){return b.sympt-a.sympt;}).slice(0,n||5);}
-  function medDosesInRange(medId,from,to){
-    var n=0;Object.keys(medLog).forEach(function(day){
-      if(from&&day<from)return;if(to&&day>to)return;
-      var o=medLog[day];Object.keys(o).forEach(function(k){if(k.indexOf(medId+"::")===0)n++;});
-    });return n;}
+  function medDosesInRange(medId,from,to){var n=0;Object.keys(medLog).forEach(function(day){if(from&&day<from)return;if(to&&day>to)return;var o=medLog[day];Object.keys(o).forEach(function(k){if(k.indexOf(medId+"::")===0)n++;});});return n;}
   function buildText(from,to){
     var data=entriesInRange(from,to),lines=[];
     lines.push("FOOD & SYMPTOM LOG");
@@ -619,7 +663,7 @@
   // ---- backup / restore ----
   $("backupBtn").addEventListener("click",function(){
     if(entries.length===0&&meds.length===0){alert("Nothing to back up yet.");return;}
-    var payload={app:"food-feelings",version:"1.2",exported:new Date().toISOString(),name:reportName,entries:entries,meds:meds,medLog:medLog};
+    var payload={app:"food-feelings",version:"1.3",exported:new Date().toISOString(),name:reportName,entries:entries,meds:meds,medLog:medLog};
     var text=JSON.stringify(payload,null,2),fn="food-feelings-backup-"+todayInput()+".json";
     if(navigator.share&&navigator.canShare){try{var file=new File([text],fn,{type:"application/json"});if(navigator.canShare({files:[file]})){navigator.share({files:[file],title:"Food & Feelings backup"}).catch(function(){});return;}}catch(e){}}
     try{var b=new Blob([text],{type:"application/json"});var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=fn;document.body.appendChild(a);a.click();document.body.removeChild(a);}catch(e){alert("Couldn't export the backup file on this browser.");}
@@ -637,7 +681,7 @@
         if(data.meds&&Array.isArray(data.meds)){var mh={};meds.forEach(function(m){mh[m.id]=1;});data.meds.forEach(function(m){if(m&&m.id&&!mh[m.id]){meds.push(m);mh[m.id]=1;medsAdded++;}});}
         if(data.medLog&&typeof data.medLog==="object"){Object.keys(data.medLog).forEach(function(day){if(!medLog[day])medLog[day]={};Object.keys(data.medLog[day]).forEach(function(k){if(!(k in medLog[day]))medLog[day][k]=data.medLog[day][k];});});}
         if(data.name&&!reportName)reportName=data.name;
-        save();renderAll();
+        saveUser("Restored ✓");renderAll();
         alert("Restored "+added+" entr"+(added===1?"y":"ies")+(medsAdded?" and "+medsAdded+" medication(s)":"")+".");
       }catch(e){alert("Couldn't read that file — make sure it's a backup from this app.");}
       $("restoreInput").value="";
@@ -647,7 +691,7 @@
   $("wipeBtn").addEventListener("click",function(){
     if(!confirm("Delete ALL data (entries and meds)? Back up first if you want a copy."))return;
     if(!confirm("Really delete everything? This can't be undone."))return;
-    entries=[];meds=[];medLog={};save();renderAll();showTab("log");
+    entries=[];meds=[];medLog={};saveUser("Deleted");renderAll();showTab("log");
   });
 
   // ---- tabs ----
@@ -663,8 +707,9 @@
   function renderAll(){renderRecentFoods();renderFeelQuick();renderLog();renderSummary();renderMeds();}
 
   // ---- init ----
+  if(!storageWorks())showStorageWarn();
   load();
-  $("timeInput").value=nowLocalInput();
+  $("timeInput").value=nowLocalInput();markWhenChip(0);
   $("nameInput").value=reportName;
   renderAll();
 })();
