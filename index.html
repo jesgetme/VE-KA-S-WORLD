@@ -3,9 +3,12 @@
 <!--
 ======================================================================
   Food & Feelings Tracker
-  Version:       v1.3
+  Version:       v1.4
   Last Modified: 2026-12-24
   Changelog:
+    v1.4 (2026-12-24) - Restyled to Washington Commanders burgundy &
+      gold theme (page, cards, buttons, tabs, accents), consistent in
+      light and dark mode.
     v1.3 (2026-12-24) - Reliability fixes: (1) Saving — storage
       self-test on open with a red warning banner if the browser is
       blocking saves (e.g. Private Browsing), plus a "Saved ✓" toast on
@@ -26,21 +29,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Food & Feelings">
-<meta name="theme-color" content="#4a8c7a">
+<meta name="theme-color" content="#5A1414">
 <title>Food &amp; Feelings Tracker</title>
 <style>
   :root{
-    --bg:#f5f3ef;--card:#fff;--ink:#2a2622;--ink-soft:#6b6359;--line:#e7e2da;
-    --accent:#4a8c7a;--accent-dark:#3a7363;--accent-soft:#e5f0ec;--warn:#c6553f;
-    --food:#c98a3a;--food-soft:#f6ecda;--feel:#7a6aad;--feel-soft:#ece8f6;
-    --mild:#5ba894;--mod:#d9a155;--severe:#c6553f;
+    --bg:#4a1212;--card:#5e1a1a;--ink:#f7ecd9;--ink-soft:#cdb48c;--line:#7a2e2e;
+    --accent:#ffb612;--accent-dark:#e0a008;--accent-soft:#6e2222;--warn:#ff7a5c;
+    --food:#e8a84a;--food-soft:#6e2a1e;--feel:#bda7ea;--feel-soft:#3a2d52;
+    --mild:#4bbfa0;--mod:#e0a008;--severe:#ff7a5c;
     --shadow:0 1px 3px rgba(0,0,0,.06),0 6px 20px rgba(0,0,0,.04);--radius:16px;
   }
   @media (prefers-color-scheme: dark){
-    :root{--bg:#1a1816;--card:#262320;--ink:#f0ece6;--ink-soft:#a89f93;--line:#38332e;
-      --accent:#5ba894;--accent-dark:#4a8c7a;--accent-soft:#223029;
-      --food:#d9a155;--food-soft:#332a1c;--feel:#9a8acf;--feel-soft:#2a2638;
-      --shadow:0 1px 3px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);}
+    :root{--bg:#4a1212;--card:#5e1a1a;--ink:#f7ecd9;--ink-soft:#cdb48c;--line:#7a2e2e;
+      --accent:#ffb612;--accent-dark:#e0a008;--accent-soft:#6e2222;
+      --food:#e8a84a;--food-soft:#6e2a1e;--feel:#bda7ea;--feel-soft:#3a2d52;
+      --shadow:0 1px 3px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.35);}
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
@@ -53,7 +56,7 @@
   .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:14px;}
 
   .warn-banner{background:var(--warn);color:#fff;border-radius:12px;padding:12px 14px;font-size:14px;font-weight:600;margin-bottom:14px;line-height:1.4;}
-  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:var(--accent-dark);color:#fff;font-size:15px;font-weight:600;padding:11px 20px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50;}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:#3a0d0d;color:#ffd77a;font-size:15px;font-weight:600;padding:11px 20px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50;}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 
   .prompt-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);margin-bottom:5px;}
@@ -67,10 +70,10 @@
   textarea:focus,input:focus{outline:none;border-color:var(--accent);}
   .chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:4px;}
   .chip{font-size:14px;font-weight:600;padding:7px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;}
-  .chip.sel{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .chip.sel{background:var(--accent);color:#3a0d0d;border-color:var(--accent);}
   .chip.recent{background:var(--food-soft);color:var(--food);border-color:transparent;}
   .chip.mild.sel{background:var(--mild);border-color:var(--mild);}
-  .chip.mod.sel{background:var(--mod);border-color:var(--mod);}
+  .chip.mod.sel{background:var(--mod);color:#3a0d0d;border-color:var(--mod);}
   .chip.severe.sel{background:var(--severe);border-color:var(--severe);}
   .sub-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);margin:14px 0 6px;}
   .tip{font-size:13px;color:var(--ink-soft);margin:8px 0 0;line-height:1.4;}
@@ -82,14 +85,14 @@
   .bristol-opt.sel{border-color:var(--accent);background:var(--accent-soft);}
   .bristol-num{font-weight:800;color:var(--accent-dark);flex:none;width:18px;text-align:center;}
   .bristol-txt{font-size:14px;}
-  button{font-family:inherit;font-size:16px;font-weight:600;border:none;border-radius:12px;padding:13px 16px;cursor:pointer;transition:transform .08s,opacity .15s;color:#fff;background:var(--accent);}
+  button{font-family:inherit;font-size:16px;font-weight:600;border:none;border-radius:12px;padding:13px 16px;cursor:pointer;transition:transform .08s,opacity .15s;color:#3a0d0d;background:var(--accent);}
   button:active{transform:scale(.98);}
   button.secondary{background:var(--accent-soft);color:var(--accent-dark);}
   button.ghost{background:transparent;color:var(--ink-soft);border:1.5px solid var(--line);}
   button:disabled{opacity:.45;}
   .row{display:flex;gap:10px;} .row>*{flex:1;}
   .mic-big{width:100%;padding:17px;font-size:18px;margin-top:2px;display:flex;align-items:center;justify-content:center;gap:10px;}
-  .mic-big.listening{background:var(--warn);animation:pulse 1.3s infinite;}
+  .mic-big.listening{background:var(--warn);color:#fff;animation:pulse 1.3s infinite;}
   @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(198,85,63,.4);}50%{box-shadow:0 0 0 12px rgba(198,85,63,0);}}
   .interim{text-align:center;font-size:15px;color:var(--ink-soft);font-style:italic;min-height:20px;margin-top:6px;}
   .listening-note{text-align:center;font-size:14px;color:var(--warn);margin-top:8px;font-weight:600;min-height:18px;}
@@ -99,7 +102,7 @@
   .time-row input{flex:1;}
   .tabs{display:flex;gap:6px;margin-bottom:14px;}
   .tabs button{flex:1;background:var(--card);color:var(--ink-soft);border:1px solid var(--line);box-shadow:var(--shadow);font-size:14px;padding:11px 4px;}
-  .tabs button.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .tabs button.active{background:var(--accent);color:#3a0d0d;border-color:var(--accent);}
 
   .filter{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:12px;margin-bottom:14px;}
   .filter .f-row{display:flex;gap:8px;margin-bottom:8px;}
@@ -117,7 +120,7 @@
   .entry-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;}
   .entry-time{font-size:13px;color:var(--ink-soft);font-weight:600;}
   .pill{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;padding:3px 9px;border-radius:999px;color:#fff;}
-  .pill.mild{background:var(--mild);} .pill.mod{background:var(--mod);} .pill.severe{background:var(--severe);}
+  .pill.mild{background:var(--mild);} .pill.mod{background:var(--mod);color:#3a0d0d;} .pill.severe{background:var(--severe);}
   .entry-line{display:flex;gap:9px;margin-bottom:5px;align-items:flex-start;}
   .tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:3px 8px;border-radius:6px;flex:none;margin-top:2px;}
   .tag.food{background:var(--food-soft);color:var(--food);} .tag.feel{background:var(--feel-soft);color:var(--feel);}
@@ -140,7 +143,7 @@
   .med-due.clear{background:var(--accent-soft);color:var(--accent-dark);}
   .med-row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin-bottom:8px;box-shadow:var(--shadow);cursor:pointer;}
   .med-row.taken{opacity:.62;}
-  .med-box{width:26px;height:26px;border-radius:50%;border:2px solid var(--accent);flex:none;display:flex;align-items:center;justify-content:center;font-size:15px;color:#fff;font-weight:800;}
+  .med-box{width:26px;height:26px;border-radius:50%;border:2px solid var(--accent);flex:none;display:flex;align-items:center;justify-content:center;font-size:15px;color:#3a0d0d;font-weight:800;}
   .med-row.taken .med-box{background:var(--accent);}
   .med-name{font-size:16px;font-weight:600;}
   .med-row.taken .med-name{text-decoration:line-through;}
@@ -663,7 +666,7 @@
   // ---- backup / restore ----
   $("backupBtn").addEventListener("click",function(){
     if(entries.length===0&&meds.length===0){alert("Nothing to back up yet.");return;}
-    var payload={app:"food-feelings",version:"1.3",exported:new Date().toISOString(),name:reportName,entries:entries,meds:meds,medLog:medLog};
+    var payload={app:"food-feelings",version:"1.4",exported:new Date().toISOString(),name:reportName,entries:entries,meds:meds,medLog:medLog};
     var text=JSON.stringify(payload,null,2),fn="food-feelings-backup-"+todayInput()+".json";
     if(navigator.share&&navigator.canShare){try{var file=new File([text],fn,{type:"application/json"});if(navigator.canShare({files:[file]})){navigator.share({files:[file],title:"Food & Feelings backup"}).catch(function(){});return;}}catch(e){}}
     try{var b=new Blob([text],{type:"application/json"});var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=fn;document.body.appendChild(a);a.click();document.body.removeChild(a);}catch(e){alert("Couldn't export the backup file on this browser.");}
