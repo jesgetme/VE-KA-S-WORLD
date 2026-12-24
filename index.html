@@ -3,9 +3,12 @@
 <!--
 ======================================================================
   Food & Feelings Tracker
-  Version:       v1.4
+  Version:       v1.5
   Last Modified: 2026-12-24
   Changelog:
+    v1.5 (2026-12-24) - Added on-screen "View report", plus one-tap
+      "Email it"/"Text it" (mailto/sms) using a saved email & phone.
+      No backend; everything stays on-device.
     v1.4 (2026-12-24) - Restyled to Washington Commanders burgundy &
       gold theme (page, cards, buttons, tabs, accents), consistent in
       light and dark mode.
@@ -58,6 +61,9 @@
   .warn-banner{background:var(--warn);color:#fff;border-radius:12px;padding:12px 14px;font-size:14px;font-weight:600;margin-bottom:14px;line-height:1.4;}
   .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:#3a0d0d;color:#ffd77a;font-size:15px;font-weight:600;padding:11px 20px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50;}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+  .rv{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:60;overflow:auto;padding:16px 12px 84px;}
+  .rv-sheet{max-width:640px;margin:8px auto;background:#fff;color:#1a1a1a;border-radius:12px;padding:18px;line-height:1.5;}
+  .rv-close{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:61;box-shadow:0 6px 20px rgba(0,0,0,.45);}
 
   .prompt-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);margin-bottom:5px;}
   .big-prompt{font-size:19px;font-weight:600;margin:2px 0 12px;letter-spacing:-.01em;}
@@ -308,9 +314,12 @@
       <div class="prompt-label">Doctor report</div>
       <div class="field" style="margin-top:6px;"><textarea id="nameInput" placeholder="Name to put on the report" style="min-height:42px;"></textarea></div>
       <div class="f-dates" style="margin-bottom:12px;"><span style="font-size:13px;color:var(--ink-soft);">Range:</span><input type="date" id="repFrom"><span style="font-size:13px;color:var(--ink-soft);">to</span><input type="date" id="repTo"></div>
-      <div class="row" style="margin-bottom:10px;"><button id="shareBtn">Share / Export text</button></div>
-      <div class="row"><button class="secondary" id="printBtn">Print / Save as PDF</button></div>
-      <p class="note">Leave the dates blank for everything. "Share" opens the phone share sheet. "Print" makes a clean page you can save as PDF.</p>
+      <div class="row" style="margin-bottom:10px;"><button id="viewBtn">View report on screen</button></div>
+      <div class="row" style="margin-bottom:10px;"><button class="secondary" id="shareBtn">Share / Export text</button><button class="secondary" id="printBtn">Print / Save as PDF</button></div>
+      <div class="field" style="margin-bottom:10px;"><input type="text" id="emailInput" placeholder="Her email (optional)" inputmode="email" autocapitalize="off"></div>
+      <div class="field" style="margin-bottom:10px;"><input type="text" id="phoneInput" placeholder="Her phone number (optional)" inputmode="tel"></div>
+      <div class="row"><button class="secondary" id="emailBtn">Email it</button><button class="secondary" id="textBtn">Text it</button></div>
+      <p class="note">Leave dates blank for everything. "View" shows the full report on screen. "Email it" / "Text it" open Mail or Messages addressed to her with the report filled in — save her email & number once and they'll stick. "Share" opens the phone share sheet; "Print" saves a PDF.</p>
     </div>
     <div class="card">
       <div class="prompt-label">Backup &amp; restore</div>
@@ -322,6 +331,7 @@
   </div>
 </div>
 
+<div id="reportView" class="rv hidden"><div class="rv-sheet" id="reportSheet"></div><button id="reportClose" class="rv-close">Close report</button></div>
 <div id="toast" class="toast"></div>
 <div id="printArea"></div>
 
@@ -329,8 +339,9 @@
 (function(){
   "use strict";
   var STORE_KEY="foodFeelingsLog_v1",NAME_KEY="foodFeelingsName_v1",
-      MEDS_KEY="foodFeelingsMeds_v1",MEDLOG_KEY="foodFeelingsMedLog_v1";
-  var entries=[],reportName="",meds=[],medLog={};
+      MEDS_KEY="foodFeelingsMeds_v1",MEDLOG_KEY="foodFeelingsMedLog_v1",
+      EMAIL_KEY="foodFeelingsEmail_v1",PHONE_KEY="foodFeelingsPhone_v1";
+  var entries=[],reportName="",meds=[],medLog={},reportEmail="",reportPhone="";
   var pick={intensity:"",timing:"",bristol:""};
   var filter={text:"",from:"",to:""};
   var medTimesSel=[];
@@ -348,6 +359,8 @@
   function load(){
     try{var r=localStorage.getItem(STORE_KEY);entries=r?JSON.parse(r):[];if(!Array.isArray(entries))entries=[];}catch(e){entries=[];}
     try{reportName=localStorage.getItem(NAME_KEY)||"";}catch(e){reportName="";}
+    try{reportEmail=localStorage.getItem(EMAIL_KEY)||"";}catch(e){reportEmail="";}
+    try{reportPhone=localStorage.getItem(PHONE_KEY)||"";}catch(e){reportPhone="";}
     try{var m=localStorage.getItem(MEDS_KEY);meds=m?JSON.parse(m):[];if(!Array.isArray(meds))meds=[];}catch(e){meds=[];}
     try{var l=localStorage.getItem(MEDLOG_KEY);medLog=l?JSON.parse(l):{};if(typeof medLog!=="object"||!medLog)medLog={};}catch(e){medLog={};}
   }
@@ -356,6 +369,8 @@
     try{
       localStorage.setItem(STORE_KEY,JSON.stringify(entries));
       localStorage.setItem(NAME_KEY,reportName);
+      localStorage.setItem(EMAIL_KEY,reportEmail);
+      localStorage.setItem(PHONE_KEY,reportPhone);
       localStorage.setItem(MEDS_KEY,JSON.stringify(meds));
       localStorage.setItem(MEDLOG_KEY,JSON.stringify(medLog));
       return true;
@@ -637,36 +652,67 @@
   }
   $("shareBtn").addEventListener("click",function(){
     if(entries.length===0&&meds.length===0){alert("Nothing to export yet.");return;}
-    reportName=$("nameInput").value.trim();save();
+    syncContacts();
     var text=buildText($("repFrom").value,$("repTo").value);
     if(navigator.share){navigator.share({title:"Food & Symptom Log",text:text}).catch(function(){});}
     else{try{var b=new Blob([text],{type:"text/plain"});var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="food-symptom-log.txt";document.body.appendChild(a);a.click();document.body.removeChild(a);}catch(e){alert("Couldn't export automatically. Here's your log:\n\n"+text);}}
   });
-  $("printBtn").addEventListener("click",function(){
-    if(entries.length===0&&meds.length===0){alert("Nothing to print yet.");return;}
-    reportName=$("nameInput").value.trim();save();
-    var from=$("repFrom").value,to=$("repTo").value,data=entriesInRange(from,to),sus=topSuspects(data,5);
-    var h='<div style="font-family:-apple-system,sans-serif;padding:16px;">';
-    h+='<h2 style="margin:0 0 2px;">Food &amp; Symptom Log</h2>';
+  function syncContacts(){reportName=$("nameInput").value.trim();reportEmail=$("emailInput").value.trim();reportPhone=$("phoneInput").value.trim();save();}
+  function reportHTML(from,to){
+    var data=entriesInRange(from,to),sus=topSuspects(data,5);
+    var h='<div style="font-family:-apple-system,sans-serif;color:#1a1a1a;">';
+    h+='<h2 style="margin:0 0 2px;font-size:20px;">Food &amp; Symptom Log</h2>';
     if(reportName)h+='<div><b>For:</b> '+esc(reportName)+'</div>';
-    h+='<div style="color:#555;font-size:11pt;">Range '+esc(from||"start")+' to '+esc(to||"today")+' · '+data.length+' entries · exported '+esc(new Date().toLocaleDateString())+'</div>';
-    if(sus.length){h+='<div class="p-sum"><b>Top suspect foods (a symptom followed):</b><br>';sus.forEach(function(s){h+='• '+esc(s.label)+' — '+s.sympt+' of '+s.total+' times<br>';});h+='</div>';}
-    if(meds.length){h+='<div class="p-sum"><b>Medications:</b><br>';meds.forEach(function(m){var sched=(m.times||[]).join(", ");var dosed=medDosesInRange(m.id,from,to);h+='• '+esc(m.name)+(m.dose?' ('+esc(m.dose)+')':'')+(m.pills?', '+m.pills+' pills':'')+' — '+esc(sched)+'; logged '+dosed+' doses<br>';});h+='</div>';}
+    h+='<div style="color:#555;font-size:13px;margin-bottom:6px;">Range '+esc(from||"start")+' to '+esc(to||"today")+' &middot; '+data.length+' entries &middot; '+esc(new Date().toLocaleDateString())+'</div>';
+    if(sus.length){h+='<div style="border:1px solid #ccc;border-radius:8px;padding:10px;margin:10px 0;"><b>Top suspect foods (a symptom followed):</b><br>';sus.forEach(function(s){h+='&bull; '+esc(s.label)+' &mdash; '+s.sympt+' of '+s.total+' times<br>';});h+='</div>';}
+    if(meds.length){h+='<div style="border:1px solid #ccc;border-radius:8px;padding:10px;margin:10px 0;"><b>Medications:</b><br>';meds.forEach(function(m){var sched=(m.times||[]).join(", ");var dosed=medDosesInRange(m.id,from,to);h+='&bull; '+esc(m.name)+(m.dose?' ('+esc(m.dose)+')':'')+(m.pills?', '+m.pills+' pills':'')+' &mdash; '+esc(sched)+'; logged '+dosed+' doses<br>';});h+='</div>';}
+    if(data.length===0)h+='<p style="color:#555;">No entries in this range.</p>';
     var cur="";
-    data.forEach(function(e){var day=fmtDay(e.ts);if(day!==cur){if(cur)h+='</div>';h+='<div class="p-day"><h3>'+esc(day)+'</h3>';cur=day;}
-      h+='<div class="p-entry"><div class="p-time">'+esc(fmtTime(e.ts));if(e.intensity)h+=' ['+esc(e.intensity)+']';h+='</div>';
-      if(e.food)h+='<div class="p-line"><span class="p-lab">Ate:</span> '+esc(e.food)+'</div>';
-      if(e.feel)h+='<div class="p-line"><span class="p-lab">Felt:</span> '+esc(e.feel)+'</div>';
-      var m=[];if(e.timing)m.push(esc(e.timing));if(e.bristol)m.push("Bristol type "+esc(e.bristol));if(m.length)h+='<div class="p-line">'+m.join(" · ")+'</div>';
+    data.forEach(function(e){var day=fmtDay(e.ts);if(day!==cur){if(cur)h+='</div>';h+='<div style="margin-bottom:12px;"><h3 style="border-bottom:1px solid #000;padding-bottom:3px;margin:12px 0 6px;font-size:15px;">'+esc(day)+'</h3>';cur=day;}
+      h+='<div style="margin:0 0 8px;padding-left:4px;"><div style="font-weight:bold;">'+esc(fmtTime(e.ts));if(e.intensity)h+=' ['+esc(e.intensity)+']';h+='</div>';
+      if(e.food)h+='<div style="margin-left:8px;"><b>Ate:</b> '+esc(e.food)+'</div>';
+      if(e.feel)h+='<div style="margin-left:8px;"><b>Felt:</b> '+esc(e.feel)+'</div>';
+      var m=[];if(e.timing)m.push(esc(e.timing));if(e.bristol)m.push("Bristol type "+esc(e.bristol));if(m.length)h+='<div style="margin-left:8px;color:#555;">'+m.join(" &middot; ")+'</div>';
       h+='</div>';});
     if(cur)h+='</div>';h+='</div>';
-    $("printArea").innerHTML=h;window.print();
+    return h;
+  }
+  $("viewBtn").addEventListener("click",function(){
+    if(entries.length===0&&meds.length===0){alert("Nothing to show yet.");return;}
+    syncContacts();
+    $("reportSheet").innerHTML=reportHTML($("repFrom").value,$("repTo").value);
+    $("reportView").classList.remove("hidden");try{window.scrollTo(0,0);}catch(e){}
+  });
+  $("reportClose").addEventListener("click",function(){$("reportView").classList.add("hidden");});
+  $("printBtn").addEventListener("click",function(){
+    if(entries.length===0&&meds.length===0){alert("Nothing to print yet.");return;}
+    syncContacts();
+    $("printArea").innerHTML=reportHTML($("repFrom").value,$("repTo").value);window.print();
+  });
+  $("emailBtn").addEventListener("click",function(){
+    if(entries.length===0&&meds.length===0){alert("Nothing to send yet.");return;}
+    syncContacts();
+    if(!reportEmail){alert("Add her email in the box above first.");return;}
+    var subj="Food & Symptom Log"+(reportName?" - "+reportName:"");
+    var body=buildText($("repFrom").value,$("repTo").value);
+    var url="mailto:"+encodeURIComponent(reportEmail)+"?subject="+encodeURIComponent(subj)+"&body="+encodeURIComponent(body);
+    if(url.length>1900&&navigator.share){navigator.share({title:subj,text:body}).catch(function(){});toast("Report\u2019s long \u2014 pick Mail in the share sheet");return;}
+    window.location.href=url;
+  });
+  $("textBtn").addEventListener("click",function(){
+    if(entries.length===0&&meds.length===0){alert("Nothing to send yet.");return;}
+    syncContacts();
+    if(!reportPhone){alert("Add her phone number in the box above first.");return;}
+    var body=buildText($("repFrom").value,$("repTo").value);
+    var url="sms:"+encodeURIComponent(reportPhone)+"&body="+encodeURIComponent(body);
+    if(url.length>1500&&navigator.share){navigator.share({title:"Food & Symptom Log",text:body}).catch(function(){});toast("Report\u2019s long \u2014 pick Messages in the share sheet");return;}
+    window.location.href=url;
   });
 
   // ---- backup / restore ----
   $("backupBtn").addEventListener("click",function(){
     if(entries.length===0&&meds.length===0){alert("Nothing to back up yet.");return;}
-    var payload={app:"food-feelings",version:"1.4",exported:new Date().toISOString(),name:reportName,entries:entries,meds:meds,medLog:medLog};
+    var payload={app:"food-feelings",version:"1.5",exported:new Date().toISOString(),name:reportName,email:reportEmail,phone:reportPhone,entries:entries,meds:meds,medLog:medLog};
     var text=JSON.stringify(payload,null,2),fn="food-feelings-backup-"+todayInput()+".json";
     if(navigator.share&&navigator.canShare){try{var file=new File([text],fn,{type:"application/json"});if(navigator.canShare({files:[file]})){navigator.share({files:[file],title:"Food & Feelings backup"}).catch(function(){});return;}}catch(e){}}
     try{var b=new Blob([text],{type:"application/json"});var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=fn;document.body.appendChild(a);a.click();document.body.removeChild(a);}catch(e){alert("Couldn't export the backup file on this browser.");}
@@ -684,6 +730,8 @@
         if(data.meds&&Array.isArray(data.meds)){var mh={};meds.forEach(function(m){mh[m.id]=1;});data.meds.forEach(function(m){if(m&&m.id&&!mh[m.id]){meds.push(m);mh[m.id]=1;medsAdded++;}});}
         if(data.medLog&&typeof data.medLog==="object"){Object.keys(data.medLog).forEach(function(day){if(!medLog[day])medLog[day]={};Object.keys(data.medLog[day]).forEach(function(k){if(!(k in medLog[day]))medLog[day][k]=data.medLog[day][k];});});}
         if(data.name&&!reportName)reportName=data.name;
+        if(data.email&&!reportEmail)reportEmail=data.email;
+        if(data.phone&&!reportPhone)reportPhone=data.phone;
         saveUser("Restored ✓");renderAll();
         alert("Restored "+added+" entr"+(added===1?"y":"ies")+(medsAdded?" and "+medsAdded+" medication(s)":"")+".");
       }catch(e){alert("Couldn't read that file — make sure it's a backup from this app.");}
@@ -714,6 +762,7 @@
   load();
   $("timeInput").value=nowLocalInput();markWhenChip(0);
   $("nameInput").value=reportName;
+  $("emailInput").value=reportEmail;$("phoneInput").value=reportPhone;
   renderAll();
 })();
 </script>
